@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import SwiftUI
 import SpeechCore
@@ -9,6 +10,8 @@ import OSLog
     @Published var ready = false
     @Published var speaking = false
     @Published private var imported = [VoiceDefinition]()
+    @Published private var downloaded = OptionalLanguages.installedVoices
+    let languageJobs = LanguageJobs()
     @Published private(set) var locale = "en-GB"
     @Published private(set) var selectedName = "Freya"
     @Published private var preview = PreviewSample()
@@ -18,14 +21,16 @@ import OSLog
     private let synthesizer = AVSpeechSynthesizer()
     private var activeUtterance: AVSpeechUtterance?
     private let logger = Logger(subsystem: "com.onj.phononmac", category: "app")
-    var locales: [String] { Set((VoiceCatalog.all + imported).map(\.locale)).sorted() }
-    var voices: [VoiceDefinition] { (VoiceCatalog.all + imported).filter { $0.locale == locale } }
+    private var catalogue: [VoiceDefinition] { VoiceCatalog.all + downloaded + imported }
+    var locales: [String] { Set(catalogue.map(\.locale)).sorted() }
+    var voices: [VoiceDefinition] { catalogue.filter { $0.locale == locale } }
     var statusText: String {
         guard ready else { return status }
         let stock = VoiceCatalog.all
         let languages = Set(stock.map(\.language)).count
         let imports = imported.count == 1 ? "voice" : "voices"
         return "\(status) \(stock.count) built-in voices in \(languages) languages. \(imported.count) imported \(imports)."
+            + OptionalLanguages.installedSummary(downloaded)
     }
 
     override init() {
@@ -46,6 +51,21 @@ import OSLog
         imported = VoiceCatalog.imported()
         if let edited = imported.first(where: { $0.selection == selectedName }), locale != edited.locale {
             locale = edited.locale
+            if !preview.isCustom { previewFieldID += 1 }
+        }
+        changeLanguage()
+        saveSelection()
+        AVSpeechSynthesisProviderVoice.updateSpeechVoices()
+    }
+    func refreshLanguages() {
+        let active = voices.first { $0.selection == selectedName }
+        downloaded = OptionalLanguages.installedVoices
+        if let active, active.pack != nil, !voices.contains(where: { $0.selection == active.selection }) {
+            stop()
+        }
+        if !locales.contains(locale) {
+            locale = "en-GB"
+            selectedName = "Freya"
             if !preview.isCustom { previewFieldID += 1 }
         }
         changeLanguage()
@@ -140,10 +160,35 @@ import OSLog
     }
 }
 
+@MainActor private final class QuitWhileDownloading: NSObject, NSApplicationDelegate {
+    weak var jobs: LanguageJobs?
+    private var waiting = false
+
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        if waiting { return .terminateLater }
+        guard let jobs, jobs.running else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = jobs.removing ? "Language removal is in progress." : "Language downloads are still running."
+        alert.informativeText = "Keep Phonon open to finish, or cancel and quit. Finished languages will stay installed."
+        alert.addButton(withTitle: "Keep Phonon Open")
+        alert.addButton(withTitle: "Cancel and Quit")
+        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        waiting = true
+        Task {
+            await jobs.cancelAndWait()
+            waiting = false
+            app.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+}
+
 @main struct PhononMacApp: App {
+    @NSApplicationDelegateAdaptor(QuitWhileDownloading.self) private var appDelegate
     @StateObject private var model = AppModel()
     @StateObject private var updater = UpdateService()
     @State private var managing = false
+    @State private var managingLanguages = false
     @AppStorage("pauseLength", store: UserDefaults(suiteName: VoiceCatalog.group))
     private var pauseLength = PauseLength.unchanged
     @AppStorage(SpeechRequest.ignoreSystemPitchKey, store: UserDefaults(suiteName: VoiceCatalog.group))
@@ -154,17 +199,20 @@ import OSLog
         WindowGroup("Phonon for Mac") {
             Form {
                 Text("Phonon for Mac \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").font(.headline)
-                Picker("Language", selection: Binding(get: { model.locale }, set: model.selectLanguage)) {
-                    ForEach(model.locales, id: \.self) { locale in
-                        Text(locale == "characters" || locale == "en" ? "English Character Voices" :
-                            (Locale.current.localizedString(forIdentifier: locale) ?? locale)).tag(locale)
+                SteppedPicker(title: "language", choices: model.locales, selection: model.locale, id: \.self,
+                              name: languageName, select: model.selectLanguage) {
+                    Picker("Language", selection: Binding(get: { model.locale }, set: model.selectLanguage)) {
+                        ForEach(model.locales, id: \.self) { locale in Text(languageName(locale)).tag(locale) }
                     }
+                    .help("Filters the preview voices and sets the language of the sample.")
                 }
-                .help("Filters the preview voices and sets the language of the sample.")
-                Picker("Voice", selection: Binding(get: { model.selectedName }, set: model.selectVoice)) {
-                    ForEach(model.voices) { voice in Text(voice.name).tag(voice.selection) }
+                SteppedPicker(title: "voice", choices: model.voices, selection: model.selectedName, id: \.selection,
+                              name: { $0.name }, select: { model.selectVoice($0.selection) }) {
+                    Picker("Voice", selection: Binding(get: { model.selectedName }, set: model.selectVoice)) {
+                        ForEach(model.voices) { voice in Text(voice.name).tag(voice.selection) }
+                    }
+                    .help("Changes the preview voice, not your VoiceOver voice.")
                 }
-                .help("Changes the preview voice, not your VoiceOver voice.")
                 .onChange(of: model.selectedName) { _, _ in
                     if playOnVoiceChange && model.ready && !model.text.isEmpty { model.test() }
                 }
@@ -181,7 +229,10 @@ import OSLog
                     Button("Test Voice") { model.test() }.disabled(!model.ready || model.text.isEmpty)
                         .keyboardShortcut("t", modifiers: .command)
                         .help("Reads the test text with the selected preview voice.")
-                    Button("Stop") { model.stop() }.disabled(!model.speaking)
+                    Button("Stop") {
+                        if model.speaking { model.stop() }
+                    }
+                        .disabled(!model.ready)
                         .help("Stops the preview without interrupting VoiceOver.")
                     Button("Reset Sample") { model.resetPreview() }
                         .keyboardShortcut("r", modifiers: .command)
@@ -196,6 +247,9 @@ import OSLog
                 Text(model.statusText)
                     .focusable()
                     .accessibilityLabel("Status: \(model.statusText)")
+                Button("Manage Languages") { model.stop(); managingLanguages = true }.disabled(!model.ready)
+                    .help("Installs or removes optional languages.")
+                    .sheet(isPresented: $managingLanguages) { ManageLanguagesView(jobs: model.languageJobs, update: model.refreshLanguages) }
                 Button("Manage Imported Voices") { managing = true }.disabled(!model.ready)
                     .help("Opens the list for adding, editing, or removing imported voices.")
                     .sheet(isPresented: $managing) { MacImportView(onChange: model.refreshImports) }
@@ -210,8 +264,15 @@ import OSLog
                 Link("Uses Gradium Phonon", destination: URL(string: "https://gradium.ai/")!)
                 Link("Andre's software catalogue", destination: URL(string: "https://onj.me/software/")!)
             }.padding(20).frame(minWidth: 540, idealWidth: 600, minHeight: 340)
-                .task { updater.start() }
+                .task {
+                    appDelegate.jobs = model.languageJobs
+                    updater.start()
+                }
         }.windowResizability(.contentSize)
+    }
+    private func languageName(_ locale: String) -> String {
+        locale == "characters" || locale == "en" ? "English Character Voices" :
+            Locale.current.localizedString(forIdentifier: locale) ?? locale
     }
     private var previewField: some View {
         let revision = model.previewRevision

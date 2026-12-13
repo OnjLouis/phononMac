@@ -6,9 +6,10 @@ public actor NativeEngine {
     private var loading: Task<Phonon, Error>
     private var tail: Task<Void, Never>?
 
-    public init(models: URL) {
+    public init(models: URL, language: String = "en", checkpoint: Bool = false) {
         self.models = models
-        loading = Task { try await Phonon.load(models: models, language: .english) }
+        let locale = Language(rawValue: language) ?? .none
+        loading = Task { try await Phonon.load(models: models, language: locale, computeUnit: checkpoint ? .cpu : .neuralEngine) }
     }
 
     public func ready() async throws -> (voices: [String], languages: [String]) {

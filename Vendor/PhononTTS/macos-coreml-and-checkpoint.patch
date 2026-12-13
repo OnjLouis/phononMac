@@ -1,0 +1,62 @@
+diff --git a/ptts-ffi/src/lib.rs b/ptts-ffi/src/lib.rs
+--- a/ptts-ffi/src/lib.rs
++++ b/ptts-ffi/src/lib.rs
+@@ -20,10 +20,11 @@
+ 
+ #[cfg(target_vendor = "apple")]
+ mod coreml;
+-#[cfg(target_vendor = "apple")]
+-use coreml::Engine;
+-#[cfg(not(target_vendor = "apple"))]
++#[cfg(target_vendor = "apple")]
++mod apple_engine;
+ mod cpu;
+ #[cfg(not(target_vendor = "apple"))]
+ use cpu::Engine;
++#[cfg(target_vendor = "apple")]
++use apple_engine::Engine;
+ pub mod stt;
+diff --git a/ptts-ffi/src/apple_engine.rs b/ptts-ffi/src/apple_engine.rs
+new file mode 100644
+--- /dev/null
++++ b/ptts-ffi/src/apple_engine.rs
+@@ -0,0 +1,39 @@
++use crate::{PTTS_UNIT_CPU, PttsResult, coreml, cpu};
++use std::path::Path;
++
++pub enum Engine {
++    CoreMl(Box<coreml::Engine>),
++    Checkpoint(Box<cpu::Engine>),
++}
++
++macro_rules! dispatch {
++    ($self:ident, $method:ident($($arg:expr),*)) => {
++        match $self {
++            Self::CoreMl(engine) => engine.$method($($arg),*),
++            Self::Checkpoint(engine) => engine.$method($($arg),*),
++        }
++    };
++}
++
++impl Engine {
++    pub fn open(dir: &Path, unit: u32, lang: &str) -> Result<Self, String> {
++        if dir.join("bundle.json").is_file() {
++            coreml::Engine::open(dir, unit, lang).map(|engine| Self::CoreMl(Box::new(engine)))
++        } else if unit == PTTS_UNIT_CPU && dir.join("config.json").is_file() {
++            cpu::Engine::open(dir, unit, lang).map(|engine| Self::Checkpoint(Box::new(engine)))
++        } else {
++            Err("Expected a Core ML bundle or a raw CPU checkpoint".to_owned())
++        }
++    }
++
++    pub fn voices(&self) -> &[String] { dispatch!(self, voices()) }
++    pub fn languages(&self) -> &[String] { dispatch!(self, languages()) }
++    pub fn set_voice(&mut self, name: &str) -> Result<(), String> { dispatch!(self, set_voice(name)) }
++    pub fn add_voice(&mut self, name: &str, path: &Path) -> Result<(), String> { dispatch!(self, add_voice(name, path)) }
++    pub fn set_language(&mut self, lang: &str) -> Result<(), String> { dispatch!(self, set_language(lang)) }
++    pub fn set_temperature(&mut self, value: f32) { dispatch!(self, set_temperature(value)) }
++    pub fn set_seed(&mut self, value: u64) { dispatch!(self, set_seed(value)) }
++    pub fn speak(&mut self, text: &str, output: &mut dyn FnMut(&[f32]) -> bool) -> Result<PttsResult, String> {
++        dispatch!(self, speak(text, output))
++    }
++}

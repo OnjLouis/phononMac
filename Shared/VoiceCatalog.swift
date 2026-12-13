@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import SpeechCore
 
 struct VoiceDefinition: Codable, Identifiable, Hashable {
     let name: String
@@ -11,11 +12,12 @@ struct VoiceDefinition: Codable, Identifiable, Hashable {
         self.importedStem = importedStem
     }
     var selection: String { importedStem ?? name }
-    var id: String { "com.onj.phononmac.voice." + (importedStem ?? name.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!) }
+    var pack: LanguagePack? { importedStem == nil ? OptionalLanguages.pack(name: name, locale: locale) : nil }
+    var id: String { "com.onj.phononmac.voice." + (importedStem ?? (pack.map { "pack-\($0.id)-" } ?? "") + name.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!) }
     var isCharacterVoice: Bool { locale == "characters" || locale == "en" }
     // The character group is catalogue metadata, not a language macOS can list.
     var providerLocale: String { isCharacterVoice ? "en-US" : locale }
-    var language: String { String(providerLocale.prefix(2)) }
+    var language: String { pack?.id ?? String(providerLocale.prefix(2)) }
     var providerVoice: AVSpeechSynthesisProviderVoice {
         AVSpeechSynthesisProviderVoice(name: "Phonon \(name)", identifier: id,
                                       primaryLanguages: [providerLocale], supportedLanguages: [providerLocale])
@@ -39,6 +41,9 @@ enum VoiceCatalog {
     }
     static func resolve(_ identifier: String) -> VoiceDefinition? {
         if let stock = all.first(where: { identifier.hasSuffix($0.id) }) { return stock }
+        if let optional = OptionalLanguages.voices.first(where: { identifier.hasSuffix($0.id) }), let pack = optional.pack {
+            return OptionalLanguages.model(pack) != nil ? optional : all.first { $0.name == "Freya" }
+        }
         guard let range = identifier.range(of: ".voice.imported-", options: .backwards),
               identifier[..<range.lowerBound].hasSuffix("com.onj.phononmac") else { return nil }
         let stem = String(identifier[range.lowerBound...].dropFirst(".voice.".count))

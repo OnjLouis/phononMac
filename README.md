@@ -1,13 +1,18 @@
 # Phonon for Mac
 
-Version 1.0.11 adds VoiceOver hints to the app and an option to keep Phonon
-voices at their natural pitch when VoiceOver requests a pitch change.
+## What's new in 2.0.0
+
+- Manage Languages adds ten optional languages and 58 voices that work offline
+  after download. Installed packs appear first; Status names them.
+- Previous and Next announce the destination language or voice and wrap.
+- Stop stays in the tab order after a preview ends. Quitting during a
+  download offers to keep Phonon open or cancel and quit.
 
 Offline, multilingual Phonon voices for VoiceOver and other macOS speech
 applications. Includes 102 voices in English, French, German, Spanish and
 Portuguese, with English character voices available in VoiceOver as well.
 
-Requires macOS 15 or later on Apple Silicon. Speech runs locally using Core ML;
+Requires macOS 15 or later on Apple Silicon. Speech runs locally;
 no server, account or first-use model download is needed.
 
 ## Downloads
@@ -77,6 +82,14 @@ The project uses Swift Package Manager and XcodeGen. Run `swift test` for unit
 tests, then `xcodegen generate` and build the generated PhononMac scheme in
 Xcode. The app and speech extension must be signed with the same developer team
 and shared app-group entitlement for installation.
+
+The 2.0.0 native library is built from [xn-ptts 0.8.5](https://github.com/gradium-ai/xn-ptts/tree/8ca8cb0bb553eea63c2fa5c14646beffa6b67086)
+with `Vendor/PhononTTS/macos-coreml-and-checkpoint.patch` (MIT OR Apache-2.0).
+Apply it at the upstream source root, then build `ptts-ffi` with
+`cargo build --locked --release --target aarch64-apple-darwin -p ptts-ffi`
+and `MACOSX_DEPLOYMENT_TARGET=15.0`. Wrap the resulting static library and
+upstream `ptts.h` in an XCFramework named `PhononCore.xcframework`, using
+`PhononCore` as the header module name, and place it in `Vendor/PhononTTS`.
 
 Model assets are not duplicated in the source repository. Obtain the matching
 multilingual Core ML export using Gradium's export tools, or copy the Models

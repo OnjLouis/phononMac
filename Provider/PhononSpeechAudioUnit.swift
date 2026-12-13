@@ -10,6 +10,7 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
     private var pipe = AudioPipe()
     private var task: Task<Void, Never>?
     private var engine: NativeEngine?
+    private var optionalEngine: (directory: URL, engine: NativeEngine)?
     private var sequence = 0
     private let logger = Logger(subsystem: "com.onj.phononmac", category: "provider")
 
@@ -27,7 +28,7 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
         get {
             guard let models = try? VoiceCatalog.modelDirectory(),
                   FileManager.default.isReadableFile(atPath: models.appendingPathComponent("bundle.json").path) else { return [] }
-            return (VoiceCatalog.all + VoiceCatalog.imported()).map(\.providerVoice)
+            return (VoiceCatalog.all + OptionalLanguages.installedVoices + VoiceCatalog.imported()).map(\.providerVoice)
         }
         set {}
     }
@@ -54,7 +55,14 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
         pipe = current
         let model: NativeEngine
         do {
-            if let engine { model = engine }
+            guard let voice = VoiceCatalog.resolve(speech.voice.identifier) else { throw RequestError.modelUnavailable }
+            if let pack = voice.pack, let location = OptionalLanguages.model(pack) {
+                if let cached = optionalEngine, cached.directory == location.url { model = cached.engine }
+                else {
+                    model = NativeEngine(models: location.url, language: pack.id, checkpoint: location.checkpoint)
+                    optionalEngine = (location.url, model)
+                }
+            } else if let engine { model = engine }
             else {
                 let models = try VoiceCatalog.modelDirectory()
                 guard FileManager.default.isReadableFile(atPath: models.appendingPathComponent("bundle.json").path) else {
@@ -66,7 +74,6 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
             let request = try SpeechRequest.parse(speech.ssmlRepresentation)
                 .withPauseLength(.stored(in: VoiceCatalog.group))
                 .withSystemPitchPreference(UserDefaults(suiteName: VoiceCatalog.group))
-            guard let voice = VoiceCatalog.resolve(speech.voice.identifier) else { throw RequestError.modelUnavailable }
             let logger = self.logger
             // Waiting for the cancelled predecessor keeps voice/language setters and
             // synthesis in one transaction; no stale task can change the new voice.
