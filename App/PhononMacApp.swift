@@ -60,6 +60,7 @@ import OSLog
     func refreshLanguages() {
         let active = voices.first { $0.selection == selectedName }
         downloaded = OptionalLanguages.installedVoices
+        imported = VoiceCatalog.imported()
         if let active, active.pack != nil, !voices.contains(where: { $0.selection == active.selection }) {
             stop()
         }

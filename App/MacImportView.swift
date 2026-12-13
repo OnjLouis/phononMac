@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import SpeechCore
 import UniformTypeIdentifiers
 
 struct MacImportView: View {
@@ -8,6 +9,7 @@ struct MacImportView: View {
     @State private var selected: UUID?
     @State private var picking = false
     @State private var editing = false
+    @State private var saving = false
     @State private var confirmingRemoval = false
     @State private var source: Data?
     @State private var existing: MacVoiceStore.Entry?
@@ -51,7 +53,7 @@ struct MacImportView: View {
                 }
                 Picker("Spoken language", selection: $locale) {
                     Text("Choose a language").tag("")
-                    ForEach(MacVoiceStore.locales, id: \.self) { Text(languageName($0)).tag($0) }
+                    ForEach(MacVoiceStore.availableLocales, id: \.self) { Text(languageName($0)).tag($0) }
                 }
                 .help("Sets which language lists this voice appears in.")
                 HStack {
@@ -61,13 +63,13 @@ struct MacImportView: View {
                 }
                 if !preview.message.isEmpty { Text(preview.message) }
                 HStack {
-                    Button("Cancel", role: .cancel) { editing = false }.keyboardShortcut(.cancelAction)
+                    Button("Cancel", role: .cancel) { editing = false }.keyboardShortcut(.cancelAction).disabled(saving)
                     Button(existing == nil ? "Import" : "Save") { save() }
-                        .keyboardShortcut(.defaultAction).disabled(locale.isEmpty)
+                        .keyboardShortcut(.defaultAction).disabled(locale.isEmpty || saving)
                         .help(existing == nil ? "Adds this voice to Phonon and VoiceOver."
                                               : "Saves the new language for this voice.")
                 }
-            }.padding().frame(minWidth: 360).onDisappear { preview.stop() }
+            }.padding().frame(minWidth: 360).interactiveDismissDisabled(saving).onDisappear { preview.stop() }
         }
         .confirmationDialog("Remove this imported voice?", isPresented: $confirmingRemoval) {
             Button("Remove Voice", role: .destructive) { remove() }
@@ -110,7 +112,8 @@ struct MacImportView: View {
     }
 
     private func languageName(_ code: String) -> String {
-        Locale.current.localizedString(forIdentifier: code) ?? code
+        let name = Locale.current.localizedString(forIdentifier: code) ?? code
+        return OptionalLanguages.importAvailable(code) ? name : name + ", language pack not installed"
     }
 
     private func load() {
@@ -123,7 +126,7 @@ struct MacImportView: View {
         do {
             source = try VoiceCatalog.importStore().data(for: entry)
             existing = entry
-            locale = entry.locale
+            locale = OptionalLanguages.importAvailable(entry.locale) ? entry.locale : ""
             editing = true
         } catch { self.error = error.localizedDescription }
     }
@@ -131,29 +134,39 @@ struct MacImportView: View {
     private func playPreview() {
         guard let source else { return }
         do {
-            let data = try MacVoiceStore.project(source, projection: AppModel.projection)
+            let data = OptionalLanguages.pack(locale: locale) == nil
+                ? try MacVoiceStore.project(source, projection: AppModel.projection) : source
             preview.play(data, locale: locale.isEmpty ? "en-US" : locale)
         } catch { self.error = error.localizedDescription }
     }
 
     private func save() {
-        guard let source else { return }
-        do {
-            let store = try VoiceCatalog.importStore()
-            let key: UUID
-            if let existing {
-                try store.changeLanguage(existing, to: locale)
-                key = existing.key
-            } else {
-                key = try store.add(source, name: name, locale: locale, projection: AppModel.projection).key
+        guard let source, !saving else { return }
+        let selectedLocale = locale, selectedName = name, existing = self.existing
+        saving = true
+        preview.stop()
+        Task {
+            defer { saving = false }
+            do {
+                if let pack = OptionalLanguages.pack(locale: selectedLocale) {
+                    guard let model = OptionalLanguages.model(pack), model.checkpoint else { throw MacVoiceStore.Failure.packRequired }
+                    try await DraftVoice.validateCheckpoint(source, models: model.url, language: pack.id)
+                }
+                let store = try VoiceCatalog.importStore()
+                let key: UUID
+                if let existing {
+                    try store.changeLanguage(existing, to: selectedLocale, projection: AppModel.projection)
+                    key = existing.key
+                } else {
+                    key = try store.add(source, name: selectedName, locale: selectedLocale, projection: AppModel.projection).key
+                }
+                editing = false
+                load()
+                selected = key
+                onChange()
+            } catch {
+                self.error = error.localizedDescription
             }
-            editing = false
-            load()
-            selected = key
-            onChange()
-        } catch {
-            editing = false
-            self.error = error.localizedDescription
         }
     }
 

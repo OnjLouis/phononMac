@@ -12,7 +12,9 @@ struct VoiceDefinition: Codable, Identifiable, Hashable {
         self.importedStem = importedStem
     }
     var selection: String { importedStem ?? name }
-    var pack: LanguagePack? { importedStem == nil ? OptionalLanguages.pack(name: name, locale: locale) : nil }
+    var pack: LanguagePack? {
+        importedStem == nil ? OptionalLanguages.pack(name: name, locale: locale) : OptionalLanguages.pack(locale: locale)
+    }
     var id: String { "com.onj.phononmac.voice." + (importedStem ?? (pack.map { "pack-\($0.id)-" } ?? "") + name.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!) }
     var isCharacterVoice: Bool { locale == "characters" || locale == "en" }
     // The character group is catalogue metadata, not a language macOS can list.
@@ -37,7 +39,8 @@ enum VoiceCatalog {
         return MacVoiceStore(root: models.deletingLastPathComponent().appendingPathComponent("Imported Voices"), models: models)
     }
     static func imported() -> [VoiceDefinition] {
-        ((try? importStore().entries()) ?? []).map { VoiceDefinition(name: $0.name, locale: $0.locale, importedStem: $0.stem) }
+        ((try? importStore().entries()) ?? []).filter { OptionalLanguages.importAvailable($0.locale) }
+            .map { VoiceDefinition(name: $0.name, locale: $0.locale, importedStem: $0.stem) }
     }
     static func resolve(_ identifier: String) -> VoiceDefinition? {
         if let stock = all.first(where: { identifier.hasSuffix($0.id) }) { return stock }
@@ -47,7 +50,7 @@ enum VoiceCatalog {
         guard let range = identifier.range(of: ".voice.imported-", options: .backwards),
               identifier[..<range.lowerBound].hasSuffix("com.onj.phononmac") else { return nil }
         let stem = String(identifier[range.lowerBound...].dropFirst(".voice.".count))
-        if let entry = try? importStore().entry(for: stem) {
+        if let entry = try? importStore().entry(for: stem), OptionalLanguages.importAvailable(entry.locale) {
             return VoiceDefinition(name: entry.name, locale: entry.locale, importedStem: entry.stem)
         }
         return all.first { $0.name == "Freya" }

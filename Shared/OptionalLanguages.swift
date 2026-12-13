@@ -19,6 +19,13 @@ enum OptionalLanguages {
     static func pack(name: String, locale: String) -> LanguagePack? {
         LanguagePack.catalogue.first { $0.locale == locale && $0.voices.contains(name) }
     }
+    static func pack(locale: String) -> LanguagePack? {
+        LanguagePack.catalogue.first { $0.locale == locale }
+    }
+    static func importAvailable(_ locale: String) -> Bool {
+        guard let pack = pack(locale: locale) else { return true }
+        return model(pack)?.checkpoint == true
+    }
     static func root() throws -> URL {
         try VoiceCatalog.modelDirectory().deletingLastPathComponent().appendingPathComponent("Language Packs", isDirectory: true)
     }

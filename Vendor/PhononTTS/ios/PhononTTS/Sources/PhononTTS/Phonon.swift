@@ -160,6 +160,17 @@ public final class Phonon: @unchecked Sendable {
         current.withLock { $0 = name }
     }
 
+    /// Register a voice from separate storage on a raw checkpoint.
+    public func addVoice(_ name: String, file: URL) async throws {
+        let h = Pointer(p: handle)
+        let path = file.path
+        try await Self.run(on: queue) {
+            guard name.withCString({ name in path.withCString { ptts_add_voice(h.p, name, $0) } }) else {
+                throw Self.lastError(h.p)
+            }
+        }
+    }
+
     /// Normalize text as `language` from the next utterance on. Nothing is reloaded, so this is
     /// immediate. Pair it with a voice of that language: the voice carries the accent.
     public func setLanguage(_ language: Language) async throws {

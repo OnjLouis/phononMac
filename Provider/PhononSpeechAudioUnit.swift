@@ -56,6 +56,9 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
         let model: NativeEngine
         do {
             guard let voice = VoiceCatalog.resolve(speech.voice.identifier) else { throw RequestError.modelUnavailable }
+            let externalVoice = voice.pack == nil ? nil : voice.importedStem.flatMap {
+                try? VoiceCatalog.importStore().file(for: $0)
+            }
             if let pack = voice.pack, let location = OptionalLanguages.model(pack) {
                 if let cached = optionalEngine, cached.directory == location.url { model = cached.engine }
                 else {
@@ -85,7 +88,8 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                     try Task.checkCancellation()
                     if !request.text.isEmpty {
                         logger.debug("Request \(number) native start")
-                        _ = try await model.speak(request, voice: voice.selection, language: voice.language) { samples in
+                        _ = try await model.speak(request, voice: voice.selection, language: voice.language,
+                                                  externalVoice: externalVoice) { samples in
                             _ = current.push(samples)
                         }
                         logger.debug("Request \(number) native finished")

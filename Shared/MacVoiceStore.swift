@@ -1,8 +1,12 @@
 import Accelerate
 import Foundation
+import SpeechCore
+
 
 struct MacVoiceStore {
-    static let locales = ["en-GB", "en-US", "fr-FR", "de-DE", "es-ES", "es-MX", "pt-BR"]
+    static let stockLocales = ["en-GB", "en-US", "fr-FR", "de-DE", "es-ES", "es-MX", "pt-BR"]
+    static let locales = stockLocales + LanguagePack.catalogue.map(\.locale)
+    static var availableLocales: [String] { locales.filter(OptionalLanguages.importAvailable) }
     private static let maxBytes = 4 * 1024 * 1024
     private static let width = 512
     let root: URL
@@ -16,12 +20,13 @@ struct MacVoiceStore {
     }
 
     enum Failure: LocalizedError {
-        case unsupported, name, limit, unavailable
+        case unsupported, name, limit, unavailable, packRequired
         var errorDescription: String? {
             switch self {
             case .unsupported: return "Choose a compatible Phonon voice file."
             case .name: return "Enter a voice name and select its language."
             case .limit: return "Phonon can store up to 64 imported voices."
+            case .packRequired: return "Install the language pack before assigning this voice."
             case .unavailable: return "Phonon could not read this file. If it is stored in the cloud, make it available offline and try again."
             }
         }
@@ -55,10 +60,11 @@ struct MacVoiceStore {
     }
 
     private func tensor(_ entry: Entry) -> URL { root.appendingPathComponent(entry.stem + ".safetensors") }
+    func file(for stem: String) -> URL? { entry(for: stem).map(tensor) }
     private func runtime(_ entry: Entry) -> URL { models.appendingPathComponent("voices/" + entry.stem + ".safetensors") }
 
     func restoreRuntimeVoices() throws {
-        for entry in entries() where !FileManager.default.fileExists(atPath: runtime(entry).path) {
+        for entry in entries() where Self.stockLocales.contains(entry.locale) && !FileManager.default.fileExists(atPath: runtime(entry).path) {
             try Self.read(tensor(entry), limit: Self.maxBytes).write(to: runtime(entry), options: .atomic)
         }
     }
@@ -88,9 +94,14 @@ struct MacVoiceStore {
 
     func data(for entry: Entry) throws -> Data { try Self.read(tensor(entry), limit: Self.maxBytes) }
 
-    func changeLanguage(_ entry: Entry, to locale: String) throws {
+    func changeLanguage(_ entry: Entry, to locale: String, projection: URL? = nil) throws {
         guard let current = self.entry(for: entry.stem), Self.locales.contains(locale) else { throw Failure.name }
         if current.locale == locale { return }
+        guard OptionalLanguages.importAvailable(locale) else { throw Failure.packRequired }
+        if Self.stockLocales.contains(locale), !Self.stockLocales.contains(current.locale) {
+            let data = try Self.project(data(for: current), projection: projection)
+            try data.write(to: runtime(entry), options: .atomic)
+        }
         let changed = Entry(key: current.key, name: current.name, locale: locale)
         try JSONEncoder().encode(changed).write(to: root.appendingPathComponent(entry.stem + ".json"), options: .atomic)
     }
@@ -101,13 +112,15 @@ struct MacVoiceStore {
               Self.locales.contains(locale) else { throw Failure.name }
         guard entries().count < 64 else { throw Failure.limit }
         guard input.count <= Self.maxBytes else { throw Failure.unsupported }
-        let data = try Self.project(input, projection: projection)
+        guard OptionalLanguages.importAvailable(locale) else { throw Failure.packRequired }
+        let stock = Self.stockLocales.contains(locale)
+        let data = stock ? try Self.project(input, projection: projection) : input
         let entry = Entry(key: UUID(), name: name, locale: locale)
         let manager = FileManager.default
         try manager.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         do {
             try data.write(to: tensor(entry), options: .atomic)
-            try data.write(to: runtime(entry), options: .atomic)
+            if stock { try data.write(to: runtime(entry), options: .atomic) }
             try JSONEncoder().encode(entry).write(to: root.appendingPathComponent(entry.stem + ".json"), options: .atomic)
         } catch {
             try? manager.removeItem(at: tensor(entry))

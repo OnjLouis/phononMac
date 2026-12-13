@@ -5,6 +5,7 @@ public actor NativeEngine {
     private let models: URL
     private var loading: Task<Phonon, Error>
     private var tail: Task<Void, Never>?
+    private var registeredImports = Set<String>()
 
     public init(models: URL, language: String = "en", checkpoint: Bool = false) {
         self.models = models
@@ -18,6 +19,7 @@ public actor NativeEngine {
     }
 
     public func speak(_ request: SpeechRequest, voice: String, language: String,
+                      externalVoice: URL? = nil,
                       onAudio: @escaping @Sendable ([Float]) -> Void) async throws -> SpeechStats {
         try Task.checkCancellation()
         let predecessor = tail
@@ -29,7 +31,13 @@ public actor NativeEngine {
             var engine = try await self.loading.value
             try Task.checkCancellation()
             var selectedVoice = VoiceResources.resolve(voice, available: engine.voices)
-            if selectedVoice == nil && voice.hasPrefix("imported-"),
+            if let externalVoice {
+                if !self.registeredImports.contains(voice) {
+                    try await engine.addVoice(voice, file: externalVoice)
+                    self.registeredImports.insert(voice)
+                }
+                selectedVoice = voice
+            } else if selectedVoice == nil && voice.hasPrefix("imported-"),
                FileManager.default.isReadableFile(atPath: self.models.appendingPathComponent("voices/" + voice + ".safetensors").path) {
                 let models = self.models
                 let reload = Task { try await Phonon.load(models: models, language: .english) }

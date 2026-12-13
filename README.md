@@ -1,5 +1,11 @@
 # Phonon for Mac
 
+## What's new in 2.0.2
+
+Import and preview voices with an installed language pack. When a pack is
+removed the voice remains in Manage Imported Voices and can be reassigned or
+used again after the pack is reinstalled.
+
 ## What's new in 2.0.0
 
 - Manage Languages adds ten optional languages and 58 voices that work offline

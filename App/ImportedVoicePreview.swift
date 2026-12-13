@@ -20,10 +20,17 @@ import SpeechCore
         message = "Preparing preview."
         task = Task {
             do {
-                let models = try VoiceCatalog.modelDirectory()
+                let pack = OptionalLanguages.pack(locale: locale)
+                let models: URL
+                if let pack {
+                    guard let location = OptionalLanguages.model(pack), location.checkpoint else {
+                        throw MacVoiceStore.Failure.packRequired
+                    }
+                    models = location.url
+                } else { models = try VoiceCatalog.modelDirectory() }
                 let pcm = Mutex(Data())
                 try await DraftVoice.render(data, models: models, text: PreviewSample.sample(for: locale),
-                                            language: String(locale.prefix(2))) { samples in
+                                            language: pack?.id ?? String(locale.prefix(2)), checkpoint: pack != nil) { samples in
                     pcm.withLock { output in
                         guard output.count + samples.count * 2 <= 24_000 * 2 * 20 else { return }
                         let shorts = samples.map { sample in
