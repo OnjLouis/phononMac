@@ -8,6 +8,7 @@ public struct SpeechRequest {
     public var pitch: Float = 1
     public var volume: Float = 1
     public var pauseLength: PauseLength = .unchanged
+    fileprivate var spellOut: [NSRange] = []
 
     public init(text: String = "") { self.text = text }
 
@@ -31,8 +32,11 @@ public struct SpeechRequest {
         parser.externalEntityResolvingPolicy = .never
         parser.delegate = delegate
         guard parser.parse() else { throw parser.parserError ?? RequestError.invalidMarkup }
-        delegate.request.text = delegate.request.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return delegate.request
+        return delegate.finish()
+    }
+
+    func synthesisText(language: String, voiceLocale: String? = nil) -> String {
+        AppleSpelling.text(text, spellOut: spellOut, language: language, voiceLocale: voiceLocale)
     }
 }
 
@@ -41,14 +45,35 @@ public enum RequestError: Error { case invalidMarkup, modelUnavailable }
 private final class RequestParser: NSObject, XMLParserDelegate {
     var request = SpeechRequest()
     private let boundaries = Set(["voice", "lang", "p", "s", "paragraph", "sentence", "break"])
+    private var sayAs: [Int?] = []
+
+    func finish() -> SpeechRequest {
+        let text = request.text
+        let first = (text as NSString).rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted)
+        let leading = first.location == NSNotFound ? text.utf16.count : first.location
+        request.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let limit = leading + request.text.utf16.count
+        request.spellOut = request.spellOut.compactMap { range in
+            let start = max(range.location, leading)
+            let end = min(NSMaxRange(range), limit)
+            return start < end ? NSRange(location: start - leading, length: end - start) : nil
+        }
+        return request
+    }
     private func boundary() {
         if !request.text.isEmpty, request.text.last?.isWhitespace == false { request.text += " " }
     }
 
     func parser(_ parser: XMLParser, didStartElement element: String, namespaceURI: String?,
                 qualifiedName: String?, attributes: [String: String]) {
-        if boundaries.contains(element.lowercased()) { boundary() }
-        guard element.lowercased() == "prosody" else { return }
+        let tag = element.lowercased()
+        if tag == "say-as" {
+            let mode = attributes["interpret-as"]?.lowercased()
+            let spell = (mode == "characters" || mode == "spell-out") && !sayAs.contains(where: { $0 != nil })
+            sayAs.append(spell ? request.text.utf16.count : nil)
+        }
+        if boundaries.contains(tag) { boundary() }
+        guard tag == "prosody" else { return }
         if let value = attributes["rate"], let n = number(value) {
             request.rate = max(0.5, min(3, n / (value.contains("%") ? 100 : 1)))
         }
@@ -65,7 +90,11 @@ private final class RequestParser: NSObject, XMLParserDelegate {
     }
     func parser(_ parser: XMLParser, foundCharacters string: String) { request.text += string }
     func parser(_ parser: XMLParser, didEndElement element: String, namespaceURI: String?, qualifiedName: String?) {
-        if boundaries.contains(element.lowercased()) { boundary() }
+        let tag = element.lowercased()
+        if tag == "say-as", !sayAs.isEmpty, let start = sayAs.removeLast() {
+            request.spellOut.append(NSRange(location: start, length: request.text.utf16.count - start))
+        }
+        if boundaries.contains(tag) { boundary() }
     }
     private func number(_ value: String) -> Float? {
         Float(value.filter { $0.isNumber || ".+-".contains($0) })

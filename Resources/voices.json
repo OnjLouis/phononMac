@@ -406,5 +406,25 @@
   {
     "name": "Fairy Godmother",
     "locale": "characters"
+  },
+  {
+    "name": "Reuben",
+    "locale": "en-GB"
+  },
+  {
+    "name": "Tilly",
+    "locale": "en-GB"
+  },
+  {
+    "name": "Sterling",
+    "locale": "en-US"
+  },
+  {
+    "name": "Marlowe",
+    "locale": "en-US"
+  },
+  {
+    "name": "Brooklyn",
+    "locale": "en-US"
   }
 ]

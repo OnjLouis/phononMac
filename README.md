@@ -1,5 +1,13 @@
 # Phonon for Mac
 
+## What's new in 2.0.3
+
+Five new built-in English voices: Reuben and Tilly (UK), and Sterling,
+Marlowe and Brooklyn (US). No model download is needed.
+
+Improved letter and digit pronunciation in explicit spelling requests.
+English speech reads standalone Ctrl as Control.
+
 ## What's new in 2.0.2
 
 Import and preview voices with an installed language pack. When a pack is
@@ -15,7 +23,7 @@ used again after the pack is reinstalled.
   download offers to keep Phonon open or cancel and quit.
 
 Offline, multilingual Phonon voices for VoiceOver and other macOS speech
-applications. Includes 102 voices in English, French, German, Spanish and
+applications. Includes 107 voices in English, French, German, Spanish and
 Portuguese, with English character voices available in VoiceOver as well.
 
 Requires macOS 15 or later on Apple Silicon. Speech runs locally;
@@ -54,7 +62,7 @@ your preferred speed.
 ## Updates
 
 Version 1.0.6 adds **Manage Imported Voices** for compatible `.safetensors`
-files and preview examples in the selected language. The 102 built-in voices,
+files and preview examples in the selected language. The 107 built-in voices,
 their identifiers, and saved settings are unchanged. Earlier release notes are
 in the included manual.
 

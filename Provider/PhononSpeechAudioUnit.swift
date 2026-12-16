@@ -89,6 +89,7 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                     if !request.text.isEmpty {
                         logger.debug("Request \(number) native start")
                         _ = try await model.speak(request, voice: voice.selection, language: voice.language,
+                                                  voiceLocale: voice.locale,
                                                   externalVoice: externalVoice) { samples in
                             _ = current.push(samples)
                         }

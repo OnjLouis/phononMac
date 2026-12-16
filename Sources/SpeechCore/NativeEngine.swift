@@ -19,6 +19,7 @@ public actor NativeEngine {
     }
 
     public func speak(_ request: SpeechRequest, voice: String, language: String,
+                      voiceLocale: String? = nil,
                       externalVoice: URL? = nil,
                       onAudio: @escaping @Sendable ([Float]) -> Void) async throws -> SpeechStats {
         try Task.checkCancellation()
@@ -57,7 +58,8 @@ public actor NativeEngine {
             try Task.checkCancellation()
             let processor = try SpeechProcessor(rate: request.rate, pitch: request.pitch, volume: request.volume,
                                                 pauseLength: request.pauseLength)
-            let stats = try await engine.speak(request.text) { samples in
+            let text = request.synthesisText(language: language, voiceLocale: voiceLocale)
+            let stats = try await engine.speak(text) { samples in
                 onAudio(processor.process(samples))
             }
             try Task.checkCancellation()

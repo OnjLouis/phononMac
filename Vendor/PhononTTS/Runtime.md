@@ -1,5 +1,15 @@
 # Native runtime
 
+## 2.0.3 build 30
+
+Use xn-ptts revision `8ca8cb0bb553eea63c2fa5c14646beffa6b67086` (v0.8.5)
+for this build. Apply `macos-coreml-and-checkpoint.patch` followed by
+`hindi-normalize.patch` and build the locked `ptts-ffi` release for
+`aarch64-apple-darwin`. The same stock Core ML assets and downloadable
+checkpoints are used. Individual spelling prompts live in `SpeechCore`.
+
+## Earlier 0.6.0 build
+
 The Swift wrapper retains its existing streaming and cancellation interface.
 The native Apple Silicon library is built from Gradium Phonon 0.6.0, revision
 `95bf24d1ca5e94f0f62abe588b1ccb6f093bcc9c`, with the merged sentence-grouping

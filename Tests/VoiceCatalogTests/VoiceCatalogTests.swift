@@ -49,11 +49,23 @@ final class VoiceCatalogTests: XCTestCase {
 
     func testOtherVoiceLocalesAreUnchanged() throws {
         let voices = try catalogue
-        XCTAssertEqual(voices.count, 102)
-        XCTAssertEqual(Set(voices.map(\.id)).count, 102)
+        XCTAssertEqual(voices.count, 107)
+        XCTAssertEqual(Set(voices.map(\.id)).count, 107)
         for voice in voices where voice.locale != "characters" {
             XCTAssertEqual(voice.providerVoice.primaryLanguages, [voice.locale], voice.name)
             XCTAssertEqual(voice.providerVoice.supportedLanguages, [voice.locale], voice.name)
+        }
+    }
+
+    func testNewFactoryVoicesUseTheExistingEnglishLocales() throws {
+        let voices = try catalogue
+        for (name, locale) in [("Reuben", "en-GB"), ("Tilly", "en-GB"),
+                               ("Sterling", "en-US"), ("Marlowe", "en-US"), ("Brooklyn", "en-US")] {
+            let voice = try XCTUnwrap(voices.first { $0.name == name })
+            XCTAssertNil(voice.importedStem)
+            XCTAssertNil(voice.pack)
+            XCTAssertEqual(voice.providerVoice.primaryLanguages, [locale])
+            XCTAssertEqual(voice.providerVoice.supportedLanguages, [locale])
         }
     }
 
