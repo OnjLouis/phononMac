@@ -24,4 +24,16 @@ final class AppleSpellingTests: XCTestCase {
         XCTAssertEqual(request.synthesisText(language: "en"), "Hold Control (or tap Control). Ctrl+A Ctrl + A ctrl.exe Dr St")
         XCTAssertEqual(request.synthesisText(language: "de"), request.text)
     }
+
+    func testArabicTypingEchoNamesHamzaAboveAlifWithoutRewritingProse() throws {
+        let character = "\u{0623}"
+        let expected = "\u{0647}\u{064E}\u{0645}\u{0652}\u{0632}\u{064E}\u{0629} \u{0641}\u{064E}\u{0648}\u{0652}\u{0642}\u{064E} \u{0627}\u{0644}\u{0623}\u{064E}\u{0644}\u{0650}\u{0641}!"
+        let marked = try SpeechRequest.parse("<speak><say-as interpret-as='characters'>\(character)</say-as></speak>")
+        XCTAssertEqual(marked.synthesisText(language: "ar"), expected)
+        let decomposed = try SpeechRequest.parse("<speak> \u{0627}\u{0654} </speak>")
+        XCTAssertEqual(decomposed.synthesisText(language: "ar"), expected)
+        let prose = SpeechRequest(text: "\u{0623}\u{0633}\u{062A}\u{0627}\u{0630} \(character)")
+        XCTAssertEqual(prose.synthesisText(language: "ar"), prose.text)
+        XCTAssertEqual(SpeechRequest(text: character).synthesisText(language: "en"), character)
+    }
 }

@@ -1,5 +1,10 @@
 # Phonon for Mac
 
+## What's new in 2.0.4
+
+Arabic typing echo and spelling now name hamza above alif.
+Ordinary Arabic words are unchanged.
+
 ## What's new in 2.0.3
 
 Five new built-in English voices: Reuben and Tilly (UK), and Sterling,
