@@ -194,6 +194,8 @@ import OSLog
     private var pauseLength = PauseLength.unchanged
     @AppStorage(SpeechRequest.ignoreSystemPitchKey, store: UserDefaults(suiteName: VoiceCatalog.group))
     private var ignoreSystemPitch = false
+    @AppStorage(SpeechRequest.volumeBoostKey, store: UserDefaults(suiteName: VoiceCatalog.group))
+    private var volumeBoost = false
     @AppStorage("updateFrequency") private var updateFrequency = "daily"
     @AppStorage("playOnVoiceChange") private var playOnVoiceChange = false
     var body: some Scene {
@@ -225,6 +227,8 @@ import OSLog
                 .help("Adjusts gaps in Phonon speech, including in VoiceOver.")
                 Toggle("Ignore system pitch changes", isOn: $ignoreSystemPitch)
                     .help("Keeps the voice's natural pitch without changing rate or volume.")
+                Toggle("Volume boost", isOn: $volumeBoost)
+                    .help("Makes Phonon speech louder in the preview and VoiceOver without overriding mute.")
                 previewField
                 HStack {
                     Button("Test Voice") { model.test() }.disabled(!model.ready || model.text.isEmpty)

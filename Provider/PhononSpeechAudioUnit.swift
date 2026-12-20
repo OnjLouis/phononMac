@@ -74,9 +74,11 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                 model = NativeEngine(models: models)
                 engine = model
             }
+            let defaults = UserDefaults(suiteName: VoiceCatalog.group)
             let request = try SpeechRequest.parse(speech.ssmlRepresentation)
                 .withPauseLength(.stored(in: VoiceCatalog.group))
-                .withSystemPitchPreference(UserDefaults(suiteName: VoiceCatalog.group))
+                .withSystemPitchPreference(defaults)
+                .withVolumeBoostPreference(defaults)
             let logger = self.logger
             // Waiting for the cancelled predecessor keeps voice/language setters and
             // synthesis in one transaction; no stale task can change the new voice.

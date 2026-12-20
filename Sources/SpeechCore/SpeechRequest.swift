@@ -2,11 +2,13 @@ import Foundation
 
 public struct SpeechRequest {
     public static let ignoreSystemPitchKey = "ignoreSystemPitch"
+    public static let volumeBoostKey = "volumeBoost"
 
     public var text = ""
     public var rate: Float = 1
     public var pitch: Float = 1
     public var volume: Float = 1
+    public var volumeBoost = false
     public var pauseLength: PauseLength = .unchanged
     fileprivate var spellOut: [NSRange] = []
 
@@ -22,6 +24,12 @@ public struct SpeechRequest {
         guard defaults?.bool(forKey: Self.ignoreSystemPitchKey) == true else { return self }
         var copy = self
         copy.pitch = 1
+        return copy
+    }
+
+    public func withVolumeBoostPreference(_ defaults: UserDefaults?) -> Self {
+        var copy = self
+        copy.volumeBoost = defaults?.bool(forKey: Self.volumeBoostKey) ?? false
         return copy
     }
 

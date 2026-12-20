@@ -57,6 +57,7 @@ public actor NativeEngine {
             if engine.language != selected { try await engine.setLanguage(selected) }
             try Task.checkCancellation()
             let processor = try SpeechProcessor(rate: request.rate, pitch: request.pitch, volume: request.volume,
+                                                volumeBoost: request.volumeBoost,
                                                 pauseLength: request.pauseLength)
             let text = request.synthesisText(language: language, voiceLocale: voiceLocale)
             let stats = try await engine.speak(text) { samples in

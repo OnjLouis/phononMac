@@ -1,5 +1,10 @@
 # Phonon for Mac
 
+## What's new in 2.0.5
+
+- Optional **Volume boost** makes Phonon louder in the app preview,
+  VoiceOver, and other macOS speech clients. It is off by default.
+
 ## What's new in 2.0.4
 
 Arabic typing echo and spelling now name hamza above alif.
@@ -58,6 +63,9 @@ seconds while Core ML prepares the model; subsequent speech streams immediately.
 VoiceOver controls rate, pitch and volume. Navigating cancels obsolete speech.
 Turn on **Ignore system pitch changes** in the Phonon app to keep a voice at
 its natural pitch. Rate and volume still follow VoiceOver.
+Turn on **Volume boost** in the Phonon app to add up to about 3.5 dB,
+with a soft limiter to prevent clipping. It takes effect on the next
+utterance and respects mute.
 The app's Help button opens the complete manual.
 
 In 1.0.7, Phonon responds correctly to rate changes in macOS speech clients
