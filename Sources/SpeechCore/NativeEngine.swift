@@ -53,7 +53,8 @@ public actor NativeEngine {
             }
             if engine.voice != selectedVoice { try await engine.setVoice(selectedVoice) }
             try Task.checkCancellation()
-            let selected = Language(rawValue: language) ?? .none
+            let selected: Language = language == "en" && voiceLocale == "en-GB"
+                ? .britishEnglish : (Language(rawValue: language) ?? .none)
             if engine.language != selected { try await engine.setLanguage(selected) }
             try Task.checkCancellation()
             let processor = try SpeechProcessor(rate: request.rate, pitch: request.pitch, volume: request.volume,

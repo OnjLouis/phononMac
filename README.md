@@ -112,7 +112,10 @@ and shared app-group entitlement for installation.
 
 The 2.0.0 native library is built from [xn-ptts 0.8.5](https://github.com/gradium-ai/xn-ptts/tree/8ca8cb0bb553eea63c2fa5c14646beffa6b67086)
 with `Vendor/PhononTTS/macos-coreml-and-checkpoint.patch` (MIT OR Apache-2.0).
-Apply it at the upstream source root, then build `ptts-ffi` with
+Apply it at the upstream source root. For updated English reading, apply
+`Vendor/PhononTTS/ptts-english-reading.patch` and then
+`Vendor/PhononTTS/ptts-british-english.patch` after the existing native patches.
+Then build `ptts-ffi` with
 `cargo build --locked --release --target aarch64-apple-darwin -p ptts-ffi`
 and `MACOSX_DEPLOYMENT_TARGET=15.0`. Wrap the resulting static library and
 upstream `ptts.h` in an XCFramework named `PhononCore.xcframework`, using

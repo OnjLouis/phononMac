@@ -25,6 +25,20 @@ final class AppleSpellingTests: XCTestCase {
         XCTAssertEqual(request.synthesisText(language: "de"), request.text)
     }
 
+    func testArabicTypingEchoAndSpellingNameTheTwoLetterForms() throws {
+        let taa = "\u{062A}\u{064E}\u{0627}\u{0621}\u{0652} \u{0645}\u{064E}\u{0631}\u{0652}\u{0628}\u{064F}\u{0648}\u{0637}\u{064E}\u{0629}!"
+        let alif = "\u{0623}\u{064E}\u{0644}\u{0650}\u{0641}\u{0652} \u{0645}\u{064E}\u{0642}\u{0652}\u{0635}\u{064F}\u{0648}\u{0631}\u{064E}\u{0629}!"
+        for (letter, name) in [("\u{0629}", taa), ("\u{0649}", alif)] {
+            let echo = try SpeechRequest.parse("<speak>\(letter)</speak>")
+            XCTAssertEqual(echo.synthesisText(language: "ar"), name)
+            XCTAssertEqual(echo.synthesisText(language: "en"), letter)
+            let word = "\u{0645}\u{0639}\(letter)"
+            XCTAssertEqual(SpeechRequest(text: word).synthesisText(language: "ar"), word)
+        }
+        let spell = try SpeechRequest.parse("<speak><say-as interpret-as='characters'>\u{0629}\u{0649}</say-as></speak>")
+        XCTAssertEqual(spell.synthesisText(language: "ar"), "\(taa) \(alif)")
+    }
+
     func testArabicTypingEchoNamesHamzaAboveAlifWithoutRewritingProse() throws {
         let character = "\u{0623}"
         let expected = "\u{0647}\u{064E}\u{0645}\u{0652}\u{0632}\u{064E}\u{0629} \u{0641}\u{064E}\u{0648}\u{0652}\u{0642}\u{064E} \u{0627}\u{0644}\u{0623}\u{064E}\u{0644}\u{0650}\u{0641}!"

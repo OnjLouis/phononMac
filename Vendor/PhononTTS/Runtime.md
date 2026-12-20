@@ -1,5 +1,13 @@
 # Native runtime
 
+## 2.0.6 build 33
+
+Use the same pinned 0.8.5 source. After the Core ML and Hindi patches
+below, apply `ptts-english-reading.patch` and
+`ptts-british-english.patch` in that order. Build the locked release
+with Rust path remapping for the checkout, Cargo cache and home directory
+so local build paths are not embedded in the binary. Model assets are unchanged.
+
 ## 2.0.3 build 30
 
 Use xn-ptts revision `8ca8cb0bb553eea63c2fa5c14646beffa6b67086` (v0.8.5)
