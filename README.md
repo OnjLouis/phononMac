@@ -154,6 +154,12 @@ configuration. The provider generates audio locally and does not contact GitHub.
 
 ## Changelog
 
+### 2.0.9
+
+- Fixes voice preparation after updating by restoring Reuben, Tilly,
+  Sterling, Marlowe and Brooklyn. All 107 built-in voices are included.
+- Existing imports, settings and language packs are kept.
+
 ### 2.0.8
 
 - Adds a separate reading fallback language and voice; VoiceOver controls its
