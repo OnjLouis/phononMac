@@ -2,6 +2,37 @@ import XCTest
 @testable import SpeechCore
 
 final class StatusNumberTests: XCTestCase {
+    func testBareEnglishDigitsUseTheSamePromptsAsCharacterReading() throws {
+        for locale in ["en-GB", "en-US"] {
+            for (digit, word) in ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"].enumerated() {
+                let raw = String(digit)
+                XCTAssertEqual(SpeechRequest(text: raw).synthesisText(language: "en", voiceLocale: locale),
+                               word + "!", raw)
+                let cardinal = try SpeechRequest.parse("<speak><say-as interpret-as='cardinal'>\(raw)</say-as></speak>")
+                XCTAssertEqual(cardinal.synthesisText(language: "en", voiceLocale: locale), word + "!", raw)
+            }
+        }
+        for value in ["1.0", "1,000", "A1", "1 of 7", "£1", "1%", "12:01", "Day 1"] {
+            XCTAssertEqual(SpeechRequest(text: value).synthesisText(language: "en", voiceLocale: "en-GB"), value)
+        }
+        let date = try SpeechRequest.parse("<speak><say-as interpret-as='date'>1</say-as></speak>")
+        XCTAssertEqual(date.synthesisText(language: "en", voiceLocale: "en-GB"), "1")
+        XCTAssertEqual(SpeechRequest(text: "1").synthesisText(language: "no"), "\u{00E9}n")
+    }
+
+    func testExplicitBreakDoesNotDependOnReadingFallback() throws {
+        let request = try SpeechRequest.parse("<speak>A<break time='90ms'/>Alpha</speak>")
+        XCTAssertTrue(request.needsPhraseRendering(readingFallback: false))
+        XCTAssertTrue(request.needsPhraseRendering(readingFallback: true))
+        XCTAssertEqual(request.parts.count, 3)
+        if case .silence(let duration) = request.parts[1] {
+            XCTAssertEqual(duration, 90)
+        } else {
+            XCTFail("Expected the actual spoken letter and hint to be separated by a pause")
+        }
+        XCTAssertFalse(SpeechRequest(text: "Ordinary text").needsPhraseRendering(readingFallback: false))
+    }
+
     func testWordNavigationClockFragmentsKeepTheNumberRules() throws {
         for text in [":47", "47:", " 16: "] {
             let request = try SpeechRequest.parse("<speak>\(text)</speak>")

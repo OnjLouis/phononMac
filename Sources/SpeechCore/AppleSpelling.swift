@@ -11,6 +11,14 @@ enum AppleSpelling {
         pattern: #"(?<!\S)([\[(]?)ctrl([\])]?[.,;:!?]?)(?!\S|\s*\+)"#,
         options: .caseInsensitive)
 
+    static func isolatedEnglishDigit(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count == 1, let digit = trimmed.first,
+              digit.unicodeScalars.count == 1,
+              digit.unicodeScalars.first?.properties.numericType == .decimal else { return nil }
+        return prompt(digit, language: "en", voiceLocale: nil)
+    }
+
     static func text(_ text: String, spellOut: [NSRange], language: String, voiceLocale: String?) -> String {
         // Typing echo can send just the character, without a say-as tag.
         if language == "ar", spellOut.isEmpty, let glyph = text.first,

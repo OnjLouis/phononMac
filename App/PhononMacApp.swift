@@ -120,7 +120,7 @@ import OSLog
             imported = VoiceCatalog.imported()
             AVSpeechSynthesisProviderVoice.updateSpeechVoices()
             status = "Ready."
-            logger.info("Model preparation complete; 102 voices are ready")
+            logger.info("Model preparation complete; \(VoiceCatalog.all.count, privacy: .public) voices are ready")
         } catch {
             status = "Voices could not be prepared: \(error.localizedDescription)"
             logger.error("Model preparation failed: \(error.localizedDescription, privacy: .public)")

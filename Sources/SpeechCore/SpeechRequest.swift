@@ -13,12 +13,17 @@ public struct SpeechRequest {
     public fileprivate(set) var hasLeadingBreak = false
     fileprivate var spellOut: [NSRange] = []
     fileprivate var hasExplicitInterpretation = false
+    fileprivate var allowsIsolatedEnglishDigit = true
     fileprivate var parsedParts: [SpeechPart]?
     fileprivate var trimmedStart = 0
     fileprivate var languageSpans: [ReadingFallback.LanguageSpan] = []
     fileprivate var rootLocale: String?
     public var parts: [SpeechPart] {
         parsedParts ?? (text.isEmpty ? [] : [.speech(text, sourceOffset: trimmedStart)])
+    }
+
+    public func needsPhraseRendering(readingFallback: Bool) -> Bool {
+        parsedParts != nil || readingFallback
     }
 
     public init(text: String = "") { self.text = text }
@@ -54,6 +59,10 @@ public struct SpeechRequest {
 
     func synthesisText(language: String, voiceLocale: String? = nil) -> String {
         var text = self.text
+        if language == "en", allowsIsolatedEnglishDigit, spellOut.isEmpty,
+           let prompt = AppleSpelling.isolatedEnglishDigit(text) {
+            return prompt
+        }
         if !hasExplicitInterpretation {
             text = StatusNumbers.clockFieldFragment(text) ?? text
             if let spoken = StatusNumbers.prompt(text, language: language, voiceLocale: voiceLocale) {
@@ -137,6 +146,7 @@ private final class RequestParser: NSObject, XMLParserDelegate {
         if tag == "say-as" {
             request.hasExplicitInterpretation = true
             let mode = attributes["interpret-as"]?.lowercased()
+            if mode != "cardinal" { request.allowsIsolatedEnglishDigit = false }
             let spell = (mode == "characters" || mode == "spell-out") && !sayAs.contains(where: { $0 != nil })
             sayAs.append(spell ? request.text.utf16.count : nil)
         }

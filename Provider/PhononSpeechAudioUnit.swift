@@ -105,11 +105,11 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                 logger.debug("Request \(number) predecessor finished")
                 do {
                     try Task.checkCancellation()
-                    if !request.text.isEmpty {
+                    let parts = request.parts
+                    if !parts.isEmpty {
                         logger.debug("Request \(number) native start")
-                        if let fallbackVoice, let alternate {
-                            var canFallback = true
-                            let parts = request.parts
+                        if request.needsPhraseRendering(readingFallback: alternate != nil) {
+                            var canFallback = alternate != nil
                             for (index, part) in parts.enumerated() {
                                 try Task.checkCancellation()
                                 switch part {
@@ -118,7 +118,7 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                                     guard current.push(Array(repeating: 0, count: frames)) else { throw CancellationError() }
                                 case .speech(let text, let offset):
                                     let runs = request.readingRuns(text, sourceOffset: offset, primary: voice.language,
-                                                                   fallback: canFallback ? fallbackVoice.language : "")
+                                                                   fallback: canFallback ? (fallbackVoice?.language ?? "") : "")
                                     for (runIndex, run) in runs.enumerated() {
                                         let chunk = request.speechPart(run.text, sourceOffset: offset + run.offset)
                                         let delivered = OSAllocatedUnfairLock(initialState: false)
@@ -136,7 +136,7 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                                             try Task.checkCancellation()
                                             if let trimmer, !current.push(trimmer.finish()) { throw CancellationError() }
                                         }
-                                        if canFallback, run.usesFallback {
+                                        if canFallback, run.usesFallback, let fallbackVoice, let alternate {
                                             do {
                                                 try await play(fallbackVoice, alternate.engine, file: fallbackFile)
                                                 continue

@@ -154,6 +154,12 @@ configuration. The provider generates audio locally and does not contact GitHub.
 
 ## Changelog
 
+### 2.0.10
+
+- English voices read standalone digits more clearly.
+- Preserve VoiceOver's requested pauses even when reading fallback is off,
+  including between a letter and its phonetic hint.
+
 ### 2.0.9
 
 - Fixes voice preparation after updating by restoring Reuben, Tilly,
