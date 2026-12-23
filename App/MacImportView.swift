@@ -3,6 +3,17 @@ import SwiftUI
 import SpeechCore
 import UniformTypeIdentifiers
 
+struct OpenedMacVoice: Identifiable {
+    let id = UUID()
+    let name: String
+    let result: Result<Data, Error>
+
+    init(url: URL) {
+        name = String(url.deletingPathExtension().lastPathComponent.prefix(80))
+        result = Result { try MacVoiceStore.snapshotSelectedFile(url) }
+    }
+}
+
 struct MacImportView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var entries = [MacVoiceStore.Entry]()
@@ -17,6 +28,7 @@ struct MacImportView: View {
     @State private var locale = ""
     @State private var error: String?
     @StateObject private var preview = ImportedVoicePreview()
+    @Binding var incoming: OpenedMacVoice?
     let onChange: () -> Void
 
     var body: some View {
@@ -41,10 +53,15 @@ struct MacImportView: View {
         }
         .padding().frame(minWidth: 560, minHeight: 240)
         .onAppear(perform: load)
+        .onChange(of: incoming?.id, initial: true) { _, _ in openIncoming() }
+        .onChange(of: picking) { _, _ in openIncoming() }
+        .onChange(of: error) { _, _ in openIncoming() }
+        .onChange(of: confirmingRemoval) { _, _ in openIncoming() }
         .sheet(isPresented: $editing, onDismiss: {
             preview.stop()
             source = nil
             existing = nil
+            openIncoming()
         }) {
             Form {
                 if existing == nil {
@@ -96,18 +113,28 @@ struct MacImportView: View {
                     error = MacVoiceStore.Failure.unavailable.localizedDescription
                     return
                 }
-                do {
-                    source = try await Task.detached(priority: .userInitiated) {
-                        try MacVoiceStore.snapshotSelectedFile(url)
-                    }.value
-                    name = String(url.deletingPathExtension().lastPathComponent.prefix(80))
-                    existing = nil
-                    locale = ""
-                    editing = true
-                } catch {
-                    self.error = error.localizedDescription
-                }
+                let draft = await Task.detached(priority: .userInitiated) { OpenedMacVoice(url: url) }.value
+                openDraft(draft)
             }
+        }
+    }
+
+    private func openIncoming() {
+        guard !picking, !editing, !confirmingRemoval, error == nil, source == nil, let incoming else { return }
+        self.incoming = nil
+        openDraft(incoming)
+    }
+
+    private func openDraft(_ draft: OpenedMacVoice) {
+        switch draft.result {
+        case .success(let bytes):
+            source = bytes
+            name = draft.name
+            existing = nil
+            locale = ""
+            editing = true
+        case .failure(let failure):
+            error = failure.localizedDescription
         }
     }
 

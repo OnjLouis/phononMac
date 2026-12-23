@@ -1,0 +1,114 @@
+diff --git a/ptts/src/preprocess/english_reading.rs b/ptts/src/preprocess/english_reading.rs
+index ffb0fd7..7dc6092 100644
+--- a/ptts/src/preprocess/english_reading.rs
++++ b/ptts/src/preprocess/english_reading.rs
+@@ -11,7 +11,7 @@ const TENS: [&str; 10] = [
+     "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+ ];
+ 
+-fn cardinal(n: u8) -> Cow<'static, str> {
++pub(super) fn cardinal(n: u8) -> Cow<'static, str> {
+     if n < 20 {
+         return SMALL[n as usize].into();
+     }
+diff --git a/ptts/src/preprocess/rewrite/currency.rs b/ptts/src/preprocess/rewrite/currency.rs
+index 69780fd..8f5ea63 100644
+--- a/ptts/src/preprocess/rewrite/currency.rs
++++ b/ptts/src/preprocess/rewrite/currency.rs
+@@ -4,6 +4,7 @@
+ use super::numbers::{number_words, polish_few, scale_words};
+ use super::{all_digits, split_suffix};
+ use crate::preprocess::Lang;
++use crate::preprocess::english_reading::cardinal;
+ 
+ #[derive(Clone, Copy, PartialEq, Eq)]
+ enum Currency {
+@@ -75,7 +76,9 @@ impl Currency {
+     fn name_for(self, lang: Lang, amount: &str) -> Option<&'static str> {
+         let (one, many) = self.name(lang)?;
+         if matches!(lang, Lang::En | Lang::Fr | Lang::De | Lang::Es | Lang::Pt) {
+-            return Some(if self == Self::Cent && amount == "1" { one } else { many });
++            let singular = amount == "1"
++                && (self == Self::Cent || (lang == Lang::En && self == Self::Pound));
++            return Some(if singular { one } else { many });
+         }
+         let n = amount.parse::<i64>().ok();
+         Some(match n {
+@@ -275,9 +278,7 @@ pub(super) fn currency(word: &str, lang: Lang) -> Option<String> {
+         return Some(format!("{spoken}{suffix}"));
+     }
+     let (spoken, _) = number_words(amount, lang)?;
+-    // Always the plural in the languages the serving stack reads, even for 1: "$1" reads "1
+-    // dollars". A quirk, kept so that the readings stay identical to the ones it already speaks.
+-    // The cent sign is newer than that, so "1¢" reads "1 cent".
++    // Preserve the serving stack's plural units except for English sterling and the cent sign.
+     let name = currency.name_for(lang, amount)?;
+     Some(format!("{}{suffix}", with_name(&spoken, name, lang)))
+ }
+@@ -489,14 +490,21 @@ fn with_cents(amount: &str, currency: Currency, lang: Lang) -> Option<String> {
+     if cents == "00" {
+         return Some(units);
+     }
+-    // "05" is read "5". In English and French the subdivision is always plural, and English
+-    // says cents even for pounds: quirks again, kept for the same reason as the plural above.
++    // "05" is read "5". Keep the default subdivision for other currencies.
+     let cents = cents.strip_prefix('0').unwrap_or(cents);
+     let n: i64 = cents.parse().ok()?;
+-    // Hindi spells its numbers out, the hundredths too.
+-    let cents = if lang == Lang::Hi { super::numbers::hindi_group(n) } else { cents.to_string() };
++    let sterling = lang == Lang::En && currency == Currency::Pound;
++    // Spell out sterling hundredths so the voice does not misread the digits.
++    let cents = if sterling {
++        cardinal(n as u8).into_owned()
++    } else if lang == Lang::Hi {
++        super::numbers::hindi_group(n)
++    } else {
++        cents.to_string()
++    };
+     let cents = cents.as_str();
+     let (and, cent) = match (lang, currency) {
++        (Lang::En, Currency::Pound) => ("and", if n == 1 { "penny" } else { "pence" }),
+         (Lang::Fr, Currency::Euro) => ("et", "centimes"),
+         (Lang::Fr, _) => ("et", "cents"),
+         (Lang::En, _) => ("and", "cents"),
+@@ -549,6 +557,31 @@ fn with_name(amount: &str, name: &str, lang: Lang) -> String {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn english_sterling_preserves_the_exact_amount() {
++        use crate::preprocess::Normalize;
++        for locale in ["en", "en-gb"] {
++            let normalize: Normalize = locale.parse().unwrap();
++            for (input, expected) in [
++                ("\u{a3}8.74", "8 pounds and seventy-four pence"),
++                ("\u{a3}8.75", "8 pounds and seventy-five pence"),
++                ("\u{a3}8.76", "8 pounds and seventy-six pence"),
++                ("It costs \u{a3}8.75.", "It costs 8 pounds and seventy-five pence."),
++                ("8.75\u{a3}", "8 pounds and seventy-five pence"),
++                ("\u{a3}0.01", "one penny"),
++                ("\u{a3}0.05", "five pence"),
++                ("\u{a3}1.01", "1 pound and one penny"),
++                ("\u{a3}1", "1 pound"),
++                ("\u{a3}1.00", "1 pound"),
++                ("$8.75", "8 dollars and 75 cents"),
++                ("\u{20ac}8.75", "8 euros and 75 cents"),
++            ] {
++                assert_eq!(normalize.apply(input), expected, "{locale}: {input}");
++            }
++        }
++        assert_eq!(currency("\u{a3}250", Lang::Fr).as_deref(), Some("250 livres"));
++    }
++
+     #[test]
+     fn the_new_languages_read_amounts_with_their_currency() {
+         let cases = [
+@@ -655,7 +688,7 @@ mod tests {
+             (Lang::En, "$3.14", "3 dollars and 14 cents"),
+             (Lang::En, "$0.00", "0 dollars"),
+             (Lang::En, "$1", "1 dollars"),
+-            (Lang::En, "£1.50", "1 pound and 50 cents"),
++            (Lang::En, "£1.50", "1 pound and fifty pence"),
+             (Lang::Fr, "$4,59", "4 dollars et 59 cents"),
+             (Lang::Fr, "$0,01", "1 cents"),
+             (Lang::Fr, "$1,00", "1 dollar"),

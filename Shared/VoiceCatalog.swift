@@ -20,14 +20,36 @@ struct VoiceDefinition: Codable, Identifiable, Hashable {
     // The character group is catalogue metadata, not a language macOS can list.
     var providerLocale: String { isCharacterVoice ? "en-US" : locale }
     var language: String { pack?.id ?? String(providerLocale.prefix(2)) }
-    var providerVoice: AVSpeechSynthesisProviderVoice {
-        AVSpeechSynthesisProviderVoice(name: "Phonon \(name)", identifier: id,
-                                      primaryLanguages: [providerLocale], supportedLanguages: [providerLocale])
+    var providerVoice: AVSpeechSynthesisProviderVoice { providerVoice(readingFallback: nil) }
+    func providerVoice(readingFallback: VoiceDefinition?) -> AVSpeechSynthesisProviderVoice {
+        let arabic = ["ar-001", "ar-SA", "ar"]
+        let primary = language == "ar" ? [arabic[0]] : [providerLocale]
+        var supported = language == "ar" ? arabic : primary
+        if let readingFallback, ReadingFallback.supports(primary: language, fallback: readingFallback.language) {
+            let additional = readingFallback.language == "ar" ? arabic :
+                [readingFallback.providerLocale, readingFallback.language]
+            for tag in additional where !supported.contains(tag) { supported.append(tag) }
+        }
+        return AVSpeechSynthesisProviderVoice(name: "Phonon \(name)", identifier: id,
+                                             primaryLanguages: primary, supportedLanguages: supported)
     }
 }
 
 enum VoiceCatalog {
     static let group = "83NN3HS237.group.com.onj.phononmac"
+    static let fallbackKey = "phononReadingFallback"
+    static var readingFallbackID: String {
+        UserDefaults(suiteName: group)?.string(forKey: fallbackKey) ?? ""
+    }
+    static var availableVoices: [VoiceDefinition] { all + OptionalLanguages.installedVoices + imported() }
+    static func readingFallback(in voices: [VoiceDefinition]) -> VoiceDefinition? {
+        let saved = readingFallbackID
+        return voices.first { $0.id == saved }
+    }
+    static func setReadingFallback(_ id: String) {
+        UserDefaults(suiteName: group)?.set(id, forKey: fallbackKey)
+        AVSpeechSynthesisProviderVoice.updateSpeechVoices()
+    }
     static let all: [VoiceDefinition] = {
         guard let url = Bundle.main.url(forResource: "voices", withExtension: "json"),
               let data = try? Data(contentsOf: url),

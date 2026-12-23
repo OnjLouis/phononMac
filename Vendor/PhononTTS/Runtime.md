@@ -3,10 +3,21 @@
 ## 2.0.6 build 33
 
 Use the same pinned 0.8.5 source. After the Core ML and Hindi patches
-below, apply `ptts-english-reading.patch` and
-`ptts-british-english.patch` in that order. Build the locked release
+below, apply `ptts-english-reading.patch`, `ptts-british-english.patch`, and
+`ptts-english-cardinals.patch` in that order. Build the locked release
 with Rust path remapping for the checkout, Cargo cache and home directory
 so local build paths are not embedded in the binary. Model assets are unchanged.
+
+For builds after 33, apply `ptts-english-sterling-v085.patch` after those
+patches. It restores English pounds, penny and pence and spells out the
+exact sterling hundredths. Keep the matching preprocessing regression tests.
+Then apply `ptts-upstream-english-482.patch` followed by
+`ptts-upstream-english-482-order.patch` for the English text rules from
+[Gradium PR 482](https://github.com/gradium-ai/xn-ptts/pull/482)
+(MIT OR Apache-2.0). Both apply to the same 0.8.5 runtime.
+Before packaging, verify `english_sterling_preserves_the_exact_amount`
+actually runs and passes. A successful filtered run with zero tests means
+the sterling regression fixture is missing from the source being built.
 
 ## 2.0.3 build 30
 

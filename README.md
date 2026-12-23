@@ -1,5 +1,26 @@
 # Phonon for Mac
 
+## App support and voice requests
+
+Think of this app as the shopkeeper and Gradium as the maker. We make
+Gradium's voices available on this platform and help when they don't work
+here. Gradium makes the speech models and decides what to add to them.
+
+- Report problems with installation, downloads, accessibility, voice imports,
+  or playback in [this app's GitHub issues](https://github.com/OnjLouis/phononMac/issues).
+- Request new voices, languages, or expressive and emotional speaking styles
+  through [Gradium's Phonon feedback form](https://gradium.ai/feedback?product=on-device-tts&type=improvement).
+
+## What's new in 2.0.7
+
+English voices read prices marked with the pound sign in pounds and pence,
+including the exact fractional amount. No new voice download is required.
+
+## What's new in 2.0.6
+
+Clearer English numbers and selected pronunciations, including British "and"
+in larger quantities. Arabic spelling names taa marbuta and alif maqsura.
+
 ## What's new in 2.0.5
 
 - Optional **Volume boost** makes Phonon louder in the app preview,
@@ -129,3 +150,16 @@ licence. Also copy `Projection.bin` from the same release app's resources into
 voices. Preserve the model inventory and ASCII voice resource names.
 Do not substitute another model checkpoint without rebuilding and testing its
 configuration. The provider generates audio locally and does not contact GitHub.
+
+
+## Changelog
+
+### 2.0.8
+
+- Adds a separate reading fallback language and voice; VoiceOver controls its
+  own rotor and voice selection. The Phonon setting only affects matching
+  text sent to Phonon's provider.
+- Restores pounds and pence, and keeps Gradium's English text fixes, Phonon's
+  British numbers, and the Arabic spelling corrections.
+- The main window fits smaller displays and keeps Status and actions in view.
+  Saved voice files can open directly in Phonon for import.

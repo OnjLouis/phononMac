@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import OSLog
+import os
 import SpeechCore
 
 public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
@@ -9,8 +10,7 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
     private let state = NSLock()
     private var pipe = AudioPipe()
     private var task: Task<Void, Never>?
-    private var engine: NativeEngine?
-    private var optionalEngine: (directory: URL, engine: NativeEngine)?
+    private var models = [URL: NativeEngine]()
     private var sequence = 0
     private let logger = Logger(subsystem: "com.onj.phononmac", category: "provider")
 
@@ -28,7 +28,9 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
         get {
             guard let models = try? VoiceCatalog.modelDirectory(),
                   FileManager.default.isReadableFile(atPath: models.appendingPathComponent("bundle.json").path) else { return [] }
-            return (VoiceCatalog.all + OptionalLanguages.installedVoices + VoiceCatalog.imported()).map(\.providerVoice)
+            let voices = VoiceCatalog.availableVoices
+            let fallback = VoiceCatalog.readingFallback(in: voices)
+            return voices.map { $0.providerVoice(readingFallback: fallback) }
         }
         set {}
     }
@@ -43,6 +45,31 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
         }
     }
 
+    private func model(for voice: VoiceDefinition) throws -> (url: URL, engine: NativeEngine) {
+        let directory: URL
+        let checkpoint: Bool
+        if let pack = voice.pack {
+            guard let location = OptionalLanguages.model(pack) else { throw RequestError.modelUnavailable }
+            directory = location.url
+            checkpoint = location.checkpoint
+        } else {
+            directory = try VoiceCatalog.modelDirectory()
+            guard FileManager.default.isReadableFile(atPath: directory.appendingPathComponent("bundle.json").path) else {
+                throw RequestError.modelUnavailable
+            }
+            checkpoint = false
+        }
+        if let existing = models[directory] { return (directory, existing) }
+        let created = NativeEngine(models: directory, language: voice.pack?.id ?? "en", checkpoint: checkpoint)
+        models[directory] = created
+        return (directory, created)
+    }
+
+    private func importFile(for voice: VoiceDefinition) -> URL? {
+        guard voice.pack != nil, let stem = voice.importedStem else { return nil }
+        return try? VoiceCatalog.importStore().file(for: stem)
+    }
+
     public override func synthesizeSpeechRequest(_ speech: AVSpeechSynthesisProviderRequest) {
         state.lock()
         sequence += 1
@@ -53,27 +80,17 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
         previous?.cancel()
         let current = AudioPipe()
         pipe = current
-        let model: NativeEngine
         do {
             guard let voice = VoiceCatalog.resolve(speech.voice.identifier) else { throw RequestError.modelUnavailable }
-            let externalVoice = voice.pack == nil ? nil : voice.importedStem.flatMap {
-                try? VoiceCatalog.importStore().file(for: $0)
+            let primary = try self.model(for: voice)
+            let configured = VoiceCatalog.readingFallback(in: VoiceCatalog.availableVoices)
+            let fallbackVoice = configured.flatMap {
+                ReadingFallback.supports(primary: voice.language, fallback: $0.language) ? $0 : nil
             }
-            if let pack = voice.pack, let location = OptionalLanguages.model(pack) {
-                if let cached = optionalEngine, cached.directory == location.url { model = cached.engine }
-                else {
-                    model = NativeEngine(models: location.url, language: pack.id, checkpoint: location.checkpoint)
-                    optionalEngine = (location.url, model)
-                }
-            } else if let engine { model = engine }
-            else {
-                let models = try VoiceCatalog.modelDirectory()
-                guard FileManager.default.isReadableFile(atPath: models.appendingPathComponent("bundle.json").path) else {
-                    throw RequestError.modelUnavailable
-                }
-                model = NativeEngine(models: models)
-                engine = model
-            }
+            let alternate = fallbackVoice.flatMap { try? self.model(for: $0) }
+            models = models.filter { $0.key == primary.url || $0.key == alternate?.url }
+            let externalVoice = importFile(for: voice)
+            let fallbackFile = fallbackVoice.flatMap { importFile(for: $0) }
             let defaults = UserDefaults(suiteName: VoiceCatalog.group)
             let request = try SpeechRequest.parse(speech.ssmlRepresentation)
                 .withPauseLength(.stored(in: VoiceCatalog.group))
@@ -90,10 +107,54 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                     try Task.checkCancellation()
                     if !request.text.isEmpty {
                         logger.debug("Request \(number) native start")
-                        _ = try await model.speak(request, voice: voice.selection, language: voice.language,
-                                                  voiceLocale: voice.locale,
-                                                  externalVoice: externalVoice) { samples in
-                            _ = current.push(samples)
+                        if let fallbackVoice, let alternate {
+                            var canFallback = true
+                            let parts = request.parts
+                            for (index, part) in parts.enumerated() {
+                                try Task.checkCancellation()
+                                switch part {
+                                case .silence(let ms):
+                                    let frames = AudioPipe.sampleRate * ms / 1000
+                                    guard current.push(Array(repeating: 0, count: frames)) else { throw CancellationError() }
+                                case .speech(let text, let offset):
+                                    let runs = request.readingRuns(text, sourceOffset: offset, primary: voice.language,
+                                                                   fallback: canFallback ? fallbackVoice.language : "")
+                                    for (runIndex, run) in runs.enumerated() {
+                                        let chunk = request.speechPart(run.text, sourceOffset: offset + run.offset)
+                                        let delivered = OSAllocatedUnfairLock(initialState: false)
+                                        func play(_ selected: VoiceDefinition, _ engine: NativeEngine, file: URL?) async throws {
+                                            let trimmer = request.volume > 0
+                                                ? SpeechJoinTrimmer(sampleRate: AudioPipe.sampleRate, volume: request.volume,
+                                                    leading: index > 0 || runIndex > 0,
+                                                    trailing: index + 1 < parts.count || runIndex + 1 < runs.count) : nil
+                                            _ = try await engine.speak(chunk, voice: selected.selection,
+                                                      language: selected.language, voiceLocale: selected.locale,
+                                                      externalVoice: file) { samples in
+                                                let audio = trimmer?.process(samples) ?? samples
+                                                if !audio.isEmpty && current.push(audio) { delivered.withLock { $0 = true } }
+                                            }
+                                            try Task.checkCancellation()
+                                            if let trimmer, !current.push(trimmer.finish()) { throw CancellationError() }
+                                        }
+                                        if canFallback, run.usesFallback {
+                                            do {
+                                                try await play(fallbackVoice, alternate.engine, file: fallbackFile)
+                                                continue
+                                            } catch {
+                                                try Task.checkCancellation()
+                                                canFallback = false
+                                                if delivered.withLock({ $0 }) { continue }
+                                            }
+                                        }
+                                        try await play(voice, primary.engine, file: externalVoice)
+                                    }
+                                }
+                            }
+                        } else {
+                            _ = try await primary.engine.speak(request, voice: voice.selection, language: voice.language,
+                                                      voiceLocale: voice.locale, externalVoice: externalVoice) { samples in
+                                _ = current.push(samples)
+                            }
                         }
                         logger.debug("Request \(number) native finished")
                     }

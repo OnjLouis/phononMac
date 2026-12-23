@@ -190,6 +190,9 @@ import OSLog
     @StateObject private var updater = UpdateService()
     @State private var managing = false
     @State private var managingLanguages = false
+    @State private var choosingReadingFallback = false
+    @State private var incomingVoice: OpenedMacVoice?
+    @State private var incomingTicket: UUID?
     @AppStorage("pauseLength", store: UserDefaults(suiteName: VoiceCatalog.group))
     private var pauseLength = PauseLength.unchanged
     @AppStorage(SpeechRequest.ignoreSystemPitchKey, store: UserDefaults(suiteName: VoiceCatalog.group))
@@ -200,6 +203,20 @@ import OSLog
     @AppStorage("playOnVoiceChange") private var playOnVoiceChange = false
     var body: some Scene {
         WindowGroup("Phonon for Mac") {
+            ScrollView { settingsForm }
+                .frame(minWidth: 540, minHeight: 340)
+                .onOpenURL(perform: openVoiceFile)
+                .task {
+                    appDelegate.jobs = model.languageJobs
+                    updater.start()
+                }
+        }
+        .defaultSize(width: 720, height: 680)
+        .windowResizability(.contentMinSize)
+    }
+
+    private var settingsForm: some View {
+        Group {
             Form {
                 Text("Phonon for Mac \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").font(.headline)
                 SteppedPicker(title: "language", choices: model.locales, selection: model.locale, id: \.self,
@@ -229,8 +246,14 @@ import OSLog
                     .help("Keeps the voice's natural pitch without changing rate or volume.")
                 Toggle("Volume boost", isOn: $volumeBoost)
                     .help("Makes Phonon speech louder in the preview and VoiceOver without overriding mute.")
+                Button("Phonon Language Fallback") { choosingReadingFallback = true }
+                    .disabled(!model.ready)
+                    .help("Chooses a voice for mixed-language reading when Phonon receives both languages.")
+                    .sheet(isPresented: $choosingReadingFallback) {
+                        MacReadingFallbackPicker(voices: VoiceCatalog.availableVoices)
+                    }
                 previewField
-                HStack {
+                PreviewActionLayout() {
                     Button("Test Voice") { model.test() }.disabled(!model.ready || model.text.isEmpty)
                         .keyboardShortcut("t", modifiers: .command)
                         .help("Reads the test text with the selected preview voice.")
@@ -250,14 +273,15 @@ import OSLog
                     .help("Opens the Phonon manual in your browser.")
                 }
                 Text(model.statusText)
+                    .fixedSize(horizontal: false, vertical: true)
                     .focusable()
                     .accessibilityLabel("Status: \(model.statusText)")
                 Button("Manage Languages") { model.stop(); managingLanguages = true }.disabled(!model.ready)
                     .help("Installs or removes optional languages.")
-                    .sheet(isPresented: $managingLanguages) { ManageLanguagesView(jobs: model.languageJobs, update: model.refreshLanguages) }
+                    .sheet(isPresented: $managingLanguages, onDismiss: presentIncomingVoice) { ManageLanguagesView(jobs: model.languageJobs, update: model.refreshLanguages) }
                 Button("Manage Imported Voices") { managing = true }.disabled(!model.ready)
                     .help("Opens the list for adding, editing, or removing imported voices.")
-                    .sheet(isPresented: $managing) { MacImportView(onChange: model.refreshImports) }
+                    .sheet(isPresented: $managing) { MacImportView(incoming: $incomingVoice, onChange: model.refreshImports) }
                 Divider()
                 Picker("Check for updates", selection: $updateFrequency) {
                     ForEach(UpdateFrequency.allCases) { value in Text(value.title).tag(value.rawValue) }
@@ -265,15 +289,31 @@ import OSLog
                 .help("Sets how often Phonon automatically checks for updates.")
                 Button("Check Now") { updater.check() }.disabled(updater.busy)
                     .help("Checks immediately and asks before installing an update.")
-                if !updater.status.isEmpty { Text(updater.status) }
+                if !updater.status.isEmpty {
+                    Text(updater.status).fixedSize(horizontal: false, vertical: true)
+                }
                 Link("Uses Gradium Phonon", destination: URL(string: "https://gradium.ai/")!)
                 Link("Andre's software catalogue", destination: URL(string: "https://onj.me/software/")!)
-            }.padding(20).frame(minWidth: 540, idealWidth: 600, minHeight: 340)
-                .task {
-                    appDelegate.jobs = model.languageJobs
-                    updater.start()
-                }
-        }.windowResizability(.contentSize)
+            }
+            .formStyle(.columns)
+            .padding(20)
+        }
+    }
+    private func openVoiceFile(_ url: URL) {
+        guard url.isFileURL else { return }
+        let ticket = UUID()
+        incomingTicket = ticket
+        Task {
+            let draft = await Task.detached(priority: .userInitiated) { OpenedMacVoice(url: url) }.value
+            guard incomingTicket == ticket else { return }
+            incomingVoice = draft
+            presentIncomingVoice()
+        }
+    }
+    private func presentIncomingVoice() {
+        guard incomingVoice != nil else { return }
+        if managingLanguages { managingLanguages = false }
+        else { managing = true }
     }
     private func languageName(_ locale: String) -> String {
         locale == "characters" || locale == "en" ? "English Character Voices" :

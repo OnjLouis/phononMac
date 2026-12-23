@@ -39,6 +39,18 @@ final class AppleSpellingTests: XCTestCase {
         XCTAssertEqual(spell.synthesisText(language: "ar"), "\(taa) \(alif)")
     }
 
+    func testArabicTypingEchoAndSpellingNameHamzaOnTheLine() throws {
+        let glyph = "\u{0621}"
+        let name = "\u{0647}\u{064E}\u{0645}\u{0652}\u{0632}\u{064E}\u{0629} \u{0639}\u{064E}\u{0644}\u{064E}\u{0649} \u{0627}\u{0644}\u{0633}\u{0651}\u{064E}\u{0637}\u{0652}\u{0631}!"
+        let echo = try SpeechRequest.parse("<speak> \(glyph) </speak>")
+        let marked = try SpeechRequest.parse("<speak><say-as interpret-as='characters'>\(glyph)</say-as></speak>")
+        XCTAssertEqual(echo.synthesisText(language: "ar"), name)
+        XCTAssertEqual(marked.synthesisText(language: "ar"), name)
+        XCTAssertEqual(echo.synthesisText(language: "en"), glyph)
+        let word = SpeechRequest(text: "\u{0634}\u{064A}\u{0621}")
+        XCTAssertEqual(word.synthesisText(language: "ar"), word.text)
+    }
+
     func testArabicTypingEchoNamesHamzaAboveAlifWithoutRewritingProse() throws {
         let character = "\u{0623}"
         let expected = "\u{0647}\u{064E}\u{0645}\u{0652}\u{0632}\u{064E}\u{0629} \u{0641}\u{064E}\u{0648}\u{0652}\u{0642}\u{064E} \u{0627}\u{0644}\u{0623}\u{064E}\u{0644}\u{0650}\u{0641}!"
