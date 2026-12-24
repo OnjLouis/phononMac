@@ -20,6 +20,7 @@ final class DownloadableLanguageTests: XCTestCase {
         for pack in LanguagePack.catalogue {
             let source = URL(fileURLWithPath: fixtures).appendingPathComponent("phonon-\(pack.id).zip")
             try await store.install(pack, archive: source) { models in
+                try await PackAcceleration.prepare(pack, in: models, sample: "123")
                 let start = ContinuousClock.now
                 let engine = NativeEngine(models: models, language: pack.id, checkpoint: true)
                 let info = try await engine.ready()
@@ -34,6 +35,7 @@ final class DownloadableLanguageTests: XCTestCase {
                             for sample in frames where sample.isFinite { current = max(current, abs(sample)) }
                         }
                     }
+                    XCTAssertEqual(stats.computeUnit, .neuralEngine, voice)
                     guard peak.withLock({ $0 > 0.001 }), stats.audioSeconds > 0.08 else { throw LanguagePackError.speech }
                     print("PHONON_MAC_PACK \(pack.id) \(voice) open=\(open) firstAudio=\(stats.timeToFirstAudio)")
                 }

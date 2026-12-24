@@ -70,7 +70,7 @@ no server, account or first-use model download is needed.
 - [Software catalogue](https://onj.me/software), [contact](https://onj.me/contact)
   and [donate](https://onj.me/donate)
 
-The free iOS and iPadOS edition provides the same 102-voice catalogue for
+The free iOS and iPadOS edition provides the same 107 built-in voices for
 VoiceOver, with offline on-device speech. It requires iOS or iPadOS 18 or later.
 Open it once to prepare the voices, then choose them in VoiceOver's speech
 settings; the companion app does not need to stay open.
@@ -80,6 +80,12 @@ Choose a voice and use Test Voice. Add a Phonon voice in VoiceOver Utility and
 select it. Keep a familiar Apple voice available as an alternative. Closing the
 settings app does not disable the voices. The first utterance may take several
 seconds while Core ML prepares the model; subsequent speech streams immediately.
+
+**Manage Languages** offers 58 more voices in ten languages. Open Phonon
+to prepare existing downloads without downloading them again. Preparation
+requires extra storage. Phonon keeps the original models for CPU fallback
+and imported voices. The main status reports the last successful engine for
+the selected preview model, and Manage Languages reports it per language.
 
 VoiceOver controls rate, pitch and volume. Navigating cancels obsolete speech.
 Turn on **Ignore system pitch changes** in the Phonon app to keep a voice at
@@ -131,11 +137,9 @@ tests, then `xcodegen generate` and build the generated PhononMac scheme in
 Xcode. The app and speech extension must be signed with the same developer team
 and shared app-group entitlement for installation.
 
-The 2.0.0 native library is built from [xn-ptts 0.8.5](https://github.com/gradium-ai/xn-ptts/tree/8ca8cb0bb553eea63c2fa5c14646beffa6b67086)
-with `Vendor/PhononTTS/macos-coreml-and-checkpoint.patch` (MIT OR Apache-2.0).
-Apply it at the upstream source root. For updated English reading, apply
-`Vendor/PhononTTS/ptts-english-reading.patch` and then
-`Vendor/PhononTTS/ptts-british-english.patch` after the existing native patches.
+The native library is built from [xn-ptts 0.8.5](https://github.com/gradium-ai/xn-ptts/tree/8ca8cb0bb553eea63c2fa5c14646beffa6b67086).
+Follow [the native runtime notes](Vendor/PhononTTS/Runtime.md) for the
+ordered patches and local Core ML exporter before building the library.
 Then build `ptts-ffi` with
 `cargo build --locked --release --target aarch64-apple-darwin -p ptts-ffi`
 and `MACOSX_DEPLOYMENT_TARGET=15.0`. Wrap the resulting static library and
@@ -153,6 +157,13 @@ configuration. The provider generates audio locally and does not contact GitHub.
 
 
 ## Changelog
+
+### 2.0.12
+
+- Downloaded voices can now use the same Core ML pipeline as built-in voices.
+- Status reports Core ML or CPU after speech. The original CPU engine remains
+  available for imported voices in downloaded languages and recovery.
+- Existing language packs are prepared locally. No repeat download is needed.
 
 ### 2.0.11
 

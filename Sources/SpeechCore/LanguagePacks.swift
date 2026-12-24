@@ -151,7 +151,9 @@ public struct LanguagePackStore: Sendable {
         guard regular(root, directory: true) else { throw LanguagePackError.location }
         let manager = FileManager.default
         for item in try manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
-            if item.lastPathComponent == "voices", regular(item, directory: true) {
+            if item.lastPathComponent == PackAcceleration.folder {
+                try PackAcceleration.validateRemoval(item, pack: pack)
+            } else if item.lastPathComponent == "voices", regular(item, directory: true) {
                 for voice in try manager.contentsOfDirectory(at: item, includingPropertiesForKeys: nil) {
                     guard pack.files.contains("voices/" + voice.lastPathComponent), regular(voice, directory: false)
                     else { throw LanguagePackError.contents }

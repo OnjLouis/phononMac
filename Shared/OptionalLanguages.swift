@@ -43,6 +43,7 @@ enum OptionalLanguages {
     }
     static func remove(_ pack: LanguagePack) throws {
         try store().remove(pack)
+        PlaybackStatus(defaults: UserDefaults(suiteName: VoiceCatalog.group)).clear(pack: pack.id)
         #if os(iOS)
         if pack.id == "it", let old = model(pack), !old.checkpoint {
             try FileManager.default.removeItem(at: old.url)

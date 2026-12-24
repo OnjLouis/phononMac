@@ -1,0 +1,38 @@
+diff --git a/ptts-ffi/Cargo.toml b/ptts-ffi/Cargo.toml
+--- a/ptts-ffi/Cargo.toml
++++ b/ptts-ffi/Cargo.toml
+@@ -21,2 +21,5 @@
+ [target.'cfg(target_vendor = "apple")'.dependencies]
+ ptts-coreml = { path = "../ptts-coreml" }
++anyhow = { workspace = true }
++xn = { workspace = true }
++safetensors = { workspace = true }
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2893,7 +2893,9 @@
+ name = "ptts-ffi"
+ version = "0.8.5"
+ dependencies = [
++ "anyhow",
+  "graphon",
+  "ptts",
+  "ptts-coreml",
++ "safetensors",
+  "serde_json",
+diff --git a/ptts-ffi/src/lib.rs b/ptts-ffi/src/lib.rs
+--- a/ptts-ffi/src/lib.rs
++++ b/ptts-ffi/src/lib.rs
+@@ -21,2 +21,4 @@
+ #[cfg(target_vendor = "apple")]
+ mod coreml;
++#[cfg(target_vendor = "apple")]
++mod prepare;
+diff --git a/ptts-ffi/include/ptts.h b/ptts-ffi/include/ptts.h
+--- a/ptts-ffi/include/ptts.h
++++ b/ptts-ffi/include/ptts.h
+@@ -16,1 +16,4 @@
+ typedef struct PttsHandle PttsHandle;
++
++/// Export a verified local checkpoint to a fresh app-owned directory on Apple.
++bool ptts_prepare_local(const char *raw, const char *out);

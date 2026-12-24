@@ -59,10 +59,13 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
             }
             checkpoint = false
         }
-        if let existing = models[directory] { return (directory, existing) }
-        let created = NativeEngine(models: directory, language: voice.pack?.id ?? "en", checkpoint: checkpoint)
-        models[directory] = created
-        return (directory, created)
+        let prepared = checkpoint && voice.importedStem == nil ? PackAcceleration.ready(in: directory) : nil
+        let key = prepared ?? directory
+        if let existing = models[key] { return (key, existing) }
+        let created = NativeEngine(models: directory, language: voice.pack?.id ?? "en", checkpoint: checkpoint,
+                                   allowAcceleration: voice.importedStem == nil)
+        models[key] = created
+        return (key, created)
     }
 
     private func importFile(for voice: VoiceDefinition) -> URL? {
@@ -127,7 +130,7 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                                                 ? SpeechJoinTrimmer(sampleRate: AudioPipe.sampleRate, volume: request.volume,
                                                     leading: index > 0 || runIndex > 0,
                                                     trailing: index + 1 < parts.count || runIndex + 1 < runs.count) : nil
-                                            _ = try await engine.speak(chunk, voice: selected.selection,
+                                            let stats = try await engine.speak(chunk, voice: selected.selection,
                                                       language: selected.language, voiceLocale: selected.locale,
                                                       externalVoice: file) { samples in
                                                 let audio = trimmer?.process(samples) ?? samples
@@ -135,6 +138,10 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                                             }
                                             try Task.checkCancellation()
                                             if let trimmer, !current.push(trimmer.finish()) { throw CancellationError() }
+                                            if stats.frames > 0, delivered.withLock({ $0 }) {
+                                                PlaybackStatus(defaults: UserDefaults(suiteName: VoiceCatalog.group))
+                                                    .record(stats.computeUnit, pack: selected.pack?.id, imported: selected.importedStem != nil)
+                                            }
                                         }
                                         if canFallback, run.usesFallback, let fallbackVoice, let alternate {
                                             do {
@@ -151,9 +158,15 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                                 }
                             }
                         } else {
-                            _ = try await primary.engine.speak(request, voice: voice.selection, language: voice.language,
+                            let delivered = OSAllocatedUnfairLock(initialState: false)
+                            let stats = try await primary.engine.speak(request, voice: voice.selection, language: voice.language,
                                                       voiceLocale: voice.locale, externalVoice: externalVoice) { samples in
-                                _ = current.push(samples)
+                                if !samples.isEmpty && current.push(samples) { delivered.withLock { $0 = true } }
+                            }
+                            try Task.checkCancellation()
+                            if stats.frames > 0, delivered.withLock({ $0 }) {
+                                PlaybackStatus(defaults: UserDefaults(suiteName: VoiceCatalog.group))
+                                    .record(stats.computeUnit, pack: voice.pack?.id, imported: voice.importedStem != nil)
                             }
                         }
                         logger.debug("Request \(number) native finished")

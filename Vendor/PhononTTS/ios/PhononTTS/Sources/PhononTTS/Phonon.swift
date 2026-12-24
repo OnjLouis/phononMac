@@ -24,6 +24,7 @@ public enum Language: String, Sendable {
 
 /// How one utterance went.
 public struct SpeechStats: Sendable {
+    public let computeUnit: ComputeUnit
     /// Seconds of audio produced.
     public let audioSeconds: Double
     /// Seconds of audio per second of wall time. Above 1 is faster than playback.
@@ -33,7 +34,8 @@ public struct SpeechStats: Sendable {
     /// Codec frames produced, 80 ms each.
     public let frames: Int
 
-    init(_ r: PttsResult) {
+    init(_ r: PttsResult, computeUnit: ComputeUnit) {
+        self.computeUnit = computeUnit
         audioSeconds = Double(r.samples) / Phonon.sampleRate
         realtimeFactor = r.total_ms > 0 ? audioSeconds * 1000 / r.total_ms : 0
         timeToFirstAudio = .milliseconds(r.ttfa_ms)
@@ -81,7 +83,10 @@ public final class Phonon: @unchecked Sendable {
     /// How text is normalized, as given to `load` or `setLanguage(_:)`.
     public var language: Language { currentLanguage.withLock { $0 } }
 
-    private init(handle: OpaquePointer, queue: DispatchQueue, language: Language) {
+    private let computeUnit: ComputeUnit
+
+    private init(handle: OpaquePointer, queue: DispatchQueue, language: Language, computeUnit: ComputeUnit) {
+        self.computeUnit = computeUnit
         self.handle = handle
         self.queue = queue
         let names = Self.names(ptts_voices(handle))
@@ -148,7 +153,17 @@ public final class Phonon: @unchecked Sendable {
             }) else { throw lastError(nil) }
             return Pointer(p: h)
         }
-        return Phonon(handle: h.p, queue: queue, language: language)
+        return Phonon(handle: h.p, queue: queue, language: language, computeUnit: computeUnit)
+    }
+
+    /// Build the graphs from a verified local checkpoint outside the speech provider.
+    public static func exportCheckpoint(_ raw: URL, to stage: URL) async throws {
+        let queue = DispatchQueue(label: "phonon-export", qos: .utility)
+        try await run(on: queue) {
+            guard raw.path.withCString({ source in
+                stage.path.withCString { ptts_prepare_local(source, $0) }
+            }) else { throw PhononError(description: "The language could not be prepared for Core ML.") }
+        }
     }
 
     /// Switch to another of `voices`. This conditions the model on it, up to about 0.6 s on
@@ -216,7 +231,7 @@ public final class Phonon: @unchecked Sendable {
                     }, raw.p, &r)
                 }
                 guard ok else { throw Self.lastError(h.p) }
-                return SpeechStats(r)
+                return SpeechStats(r, computeUnit: self.computeUnit)
             }
         } onCancel: {
             sink.stop.store(true, ordering: .relaxed)

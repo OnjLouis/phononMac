@@ -3,18 +3,22 @@ import PhononTTS
 
 public actor NativeEngine {
     private let models: URL
-    private var loading: Task<Phonon, Error>
+    private var loading: RecoverableModel<Phonon>
     private var tail: Task<Void, Never>?
     private var registeredImports = Set<String>()
 
-    public init(models: URL, language: String = "en", checkpoint: Bool = false) {
+    public init(models: URL, language: String = "en", checkpoint: Bool = false, allowAcceleration: Bool = true) {
         self.models = models
         let locale = Language(rawValue: language) ?? .none
-        loading = Task { try await Phonon.load(models: models, language: locale, computeUnit: checkpoint ? .cpu : .neuralEngine) }
+        let prepared = checkpoint && allowAcceleration ? PackAcceleration.ready(in: models) : nil
+        loading = RecoverableModel(cpuOnly: checkpoint && prepared == nil) { cpu in
+            try await Phonon.load(models: cpu ? models : (prepared ?? models), language: locale,
+                                  computeUnit: cpu ? .cpu : .neuralEngine)
+        }
     }
 
     public func ready() async throws -> (voices: [String], languages: [String]) {
-        let engine = try await loading.value
+        let engine = try await loading.value()
         return (engine.voices, engine.languages)
     }
 
@@ -29,7 +33,7 @@ public actor NativeEngine {
         let operation = Task {
             await predecessor?.value
             try Task.checkCancellation()
-            var engine = try await self.loading.value
+            var engine = try await self.loading.value()
             try Task.checkCancellation()
             var selectedVoice = VoiceResources.resolve(voice, available: engine.voices)
             if let externalVoice {
@@ -41,8 +45,10 @@ public actor NativeEngine {
             } else if selectedVoice == nil && voice.hasPrefix("imported-"),
                FileManager.default.isReadableFile(atPath: self.models.appendingPathComponent("voices/" + voice + ".safetensors").path) {
                 let models = self.models
-                let reload = Task { try await Phonon.load(models: models, language: .english) }
-                engine = try await reload.value
+                let reload = RecoverableModel { cpu in
+                    try await Phonon.load(models: models, language: .english, computeUnit: cpu ? .cpu : .neuralEngine)
+                }
+                engine = try await reload.value()
                 self.loading = reload
                 selectedVoice = VoiceResources.resolve(voice, available: engine.voices)
             }

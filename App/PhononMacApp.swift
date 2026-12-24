@@ -29,8 +29,12 @@ import OSLog
         let stock = VoiceCatalog.all
         let languages = Set(stock.map(\.language)).count
         let imports = imported.count == 1 ? "voice" : "voices"
+        let selection = voices.first { $0.selection == selectedName }
+        let last = PlaybackStatus(defaults: UserDefaults(suiteName: VoiceCatalog.group))
+            .label(pack: selection?.pack?.id, imported: selection?.importedStem != nil)
         return "\(status) \(stock.count) built-in voices in \(languages) languages. \(imported.count) imported \(imports)."
             + OptionalLanguages.installedSummary(downloaded)
+            + (last.map { " Last synthesis for this model: \($0)." } ?? "")
     }
 
     override init() {
@@ -120,6 +124,7 @@ import OSLog
             imported = VoiceCatalog.imported()
             AVSpeechSynthesisProviderVoice.updateSpeechVoices()
             status = "Ready."
+            languageJobs.prepareExisting(preferred: locale)
             logger.info("Model preparation complete; \(VoiceCatalog.all.count, privacy: .public) voices are ready")
         } catch {
             status = "Voices could not be prepared: \(error.localizedDescription)"
@@ -167,7 +172,11 @@ import OSLog
 
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         if waiting { return .terminateLater }
-        guard let jobs, jobs.running else { return .terminateNow }
+        guard let jobs else { return .terminateNow }
+        if !jobs.running {
+            jobs.pausePreparation()
+            return .terminateNow
+        }
         let alert = NSAlert()
         alert.messageText = jobs.removing ? "Language removal is in progress." : "Language downloads are still running."
         alert.informativeText = "Keep Phonon open to finish, or cancel and quit. Finished languages will stay installed."
@@ -206,6 +215,9 @@ import OSLog
             ScrollView { settingsForm }
                 .frame(minWidth: 540, minHeight: 340)
                 .onOpenURL(perform: openVoiceFile)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    model.objectWillChange.send()
+                }
                 .task {
                     appDelegate.jobs = model.languageJobs
                     updater.start()

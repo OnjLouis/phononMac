@@ -1,5 +1,12 @@
 # Native runtime
 
+## 2.0.12 build 42
+
+After the build 41 patches, apply `prepare.patch` with `git apply --unidiff-zero`
+and copy `prepare.rs` to `ptts-ffi/src/prepare.rs`. Rebuild the macOS slice
+with the matching header. The exporter is adapted from Gradium 0.8.5.
+Do not include locally compiled models in the app.
+
 ## 2.0.11 build 41
 
 After the 0.8.5 patches below, apply `ptts-upstream-english-487-489.patch`

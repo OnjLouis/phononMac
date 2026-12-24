@@ -10,8 +10,41 @@ import SwiftUI
     @Published private(set) var incomplete: Set<String> = []
     @Published private(set) var completion: String?
     private var task: Task<Void, Never>?
+    private var migration: Task<Void, Never>?
 
     init() { refresh() }
+
+    func prepareExisting(preferred: String) {
+        guard migration == nil, !running, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        let packs = LanguagePack.catalogue.filter { installed.contains($0.id) }
+            .sorted { $0.locale == preferred && $1.locale != preferred }
+        migration = Task(priority: .utility) { [weak self] in
+            defer { self?.migration = nil }
+            for pack in packs {
+                guard !Task.isCancelled, !ProcessInfo.processInfo.isLowPowerModeEnabled,
+                      ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+                else { return }
+                guard let model = OptionalLanguages.model(pack), model.checkpoint,
+                      PackAcceleration.ready(in: model.url) == nil else { continue }
+                self?.states[pack.id] = "Preparing voices"
+                defer { self?.states.removeValue(forKey: pack.id) }
+                do {
+                    try await PackAcceleration.prepare(pack, in: model.url, sample: PreviewSample.sample(for: pack.locale))
+                } catch is CancellationError { return }
+                catch { continue }
+            }
+        }
+    }
+
+    func pausePreparation() { migration?.cancel() }
+
+    func installedStatus(_ pack: LanguagePack) -> String {
+        let last = PlaybackStatus(defaults: UserDefaults(suiteName: VoiceCatalog.group))
+            .label(pack: pack.id, imported: false)
+        if let last { return "Installed, last synthesis: \(last)" }
+        guard let model = OptionalLanguages.model(pack) else { return "Unavailable" }
+        return PackAcceleration.ready(in: model.url) == nil ? "Installed, CPU" : "Installed, Core ML ready"
+    }
 
     func refresh() {
         installed = Set(LanguagePack.catalogue.filter { OptionalLanguages.model($0) != nil }.map(\.id))
@@ -23,9 +56,12 @@ import SwiftUI
         guard !running, !packs.isEmpty else { return }
         self.removing = removing
         running = true
+        let previous = migration
+        previous?.cancel()
         completion = nil
         states = Dictionary(uniqueKeysWithValues: packs.map { ($0.id, "Queued") })
         task = Task {
+            await previous?.value
             defer { running = false; task = nil }
             for pack in packs {
                 var downloaded = false
@@ -46,6 +82,11 @@ import SwiftUI
                         }, validate: { [weak self] root in
                             await self?.setPreparing(pack)
                             try await Self.checkSpeech(pack, root: root)
+                            try Task.checkCancellation()
+                            do {
+                                try await PackAcceleration.prepare(pack, in: root, sample: PreviewSample.sample(for: pack.locale))
+                            } catch is CancellationError { throw CancellationError() }
+                            catch { /* Keep the tested CPU copy on unsupported hardware. */ }
                         })
                         downloaded = true
                     }
@@ -138,7 +179,7 @@ struct ManageLanguagesView: View {
                 }
                 ForEach(packs) { pack in
                     let status = jobs.states[pack.id] ?? (jobs.incomplete.contains(pack.id) ? "Removal incomplete" :
-                        jobs.installed.contains(pack.id) ? "Installed" : "Available")
+                        jobs.installed.contains(pack.id) ? jobs.installedStatus(pack) : "Available")
                     let size = ByteCountFormatter.string(fromByteCount: pack.size, countStyle: .file)
                     Toggle(isOn: Binding(get: { selected.contains(pack.id) }, set: { select($0, pack.id) })) {
                         VStack(alignment: .leading) {
