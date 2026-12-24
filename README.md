@@ -154,6 +154,13 @@ configuration. The provider generates audio locally and does not contact GitHub.
 
 ## Changelog
 
+### 2.0.11
+
+- English voices distinguish scores from times, read fractions in context and
+  expand compact durations such as `1m 39s`.
+- Clearer dates, battery and energy units, chapter numbers and long identifiers.
+  A bare slash pair can still be a date. Hyphens in addresses and options are preserved.
+
 ### 2.0.10
 
 - English voices read standalone digits more clearly.

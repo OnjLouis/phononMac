@@ -1,5 +1,14 @@
 # Native runtime
 
+## 2.0.11 build 41
+
+After the 0.8.5 patches below, apply `ptts-upstream-english-487-489.patch`
+and then `ptts-desktop-notation.patch`. The first includes Gradium's
+English reading and dash rules with compatibility fixes (MIT OR Apache-2.0).
+The second covers scores, compact durations, fractions in context and energy
+units. Run `context_for_desktop_reading` and the sterling test on the exact
+runtime before building the arm64 macOS slice.
+
 ## 2.0.6 build 33
 
 Use the same pinned 0.8.5 source. After the Core ML and Hindi patches
