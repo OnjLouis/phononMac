@@ -158,6 +158,14 @@ configuration. The provider generates audio locally and does not contact GitHub.
 
 ## Changelog
 
+### 2.0.13
+
+- Choose App language independently of the voice. Menus and Help are available
+  in 15 languages. The default follows macOS.
+- The settings window adapts to longer labels and narrower widths.
+- All ten optional languages now read emoji names. Arabic spelling includes
+  vowel marks and raa. Arabic and French pronunciation has improved.
+
 ### 2.0.12
 
 - Downloaded voices can now use the same Core ML pipeline as built-in voices.

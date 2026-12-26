@@ -41,7 +41,7 @@ import SwiftUI
     func installedStatus(_ pack: LanguagePack) -> String {
         let last = PlaybackStatus(defaults: UserDefaults(suiteName: VoiceCatalog.group))
             .label(pack: pack.id, imported: false)
-        if let last { return "Installed, last synthesis: \(last)" }
+        if let last { return PhononText.format("Installed, last synthesis: %1$@", last) }
         guard let model = OptionalLanguages.model(pack) else { return "Unavailable" }
         return PackAcceleration.ready(in: model.url) == nil ? "Installed, CPU" : "Installed, Core ML ready"
     }
@@ -75,8 +75,8 @@ import SwiftUI
                         let store = try OptionalLanguages.store()
                         try await store.download(pack, progress: { percent in
                             Task { @MainActor [weak self] in
-                                guard let self, self.states[pack.id]?.hasPrefix("Downloading") == true else { return }
-                                let label = "Downloading, \(percent) percent"
+                                guard let self, !self.removing, self.running, self.states[pack.id] != nil else { return }
+                                let label = PhononText.format("Downloading, %1$@ percent", String(percent))
                                 if self.states[pack.id] != label { self.states[pack.id] = label }
                             }
                         }, validate: { [weak self] root in
@@ -97,7 +97,7 @@ import SwiftUI
                 refresh()
                 changed()
                 if downloaded {
-                    let message = "\(pack.name) is ready."
+                    let message = PhononText.format("%1$@ is ready.", PhononText.language(pack))
                     completion = message
                     AccessibilityNotification.Announcement(message).post()
                 }
@@ -174,7 +174,7 @@ struct ManageLanguagesView: View {
         Form {
             Section("Languages") {
                 if let completion = jobs.completion { Text(completion) }
-                Button(selected.count == packs.count ? "Clear selection" : "Select all") {
+                Button(PhononText.localized(selected.count == packs.count ? "Clear selection" : "Select all")) {
                     selected = selected.count == packs.count ? [] : Set(packs.map(\.id))
                 }
                 ForEach(packs) { pack in
@@ -183,11 +183,11 @@ struct ManageLanguagesView: View {
                     let size = ByteCountFormatter.string(fromByteCount: pack.size, countStyle: .file)
                     Toggle(isOn: Binding(get: { selected.contains(pack.id) }, set: { select($0, pack.id) })) {
                         VStack(alignment: .leading) {
-                            Text(pack.name)
-                            Text("\(size), \(status)").font(.caption)
+                            Text(PhononText.language(pack))
+                            Text("\(size), \(PhononText.localized(status))").font(.caption)
                         }
                     }
-                    .accessibilityLabel("\(pack.name), \(size), \(status)")
+                    .accessibilityLabel("\(PhononText.language(pack)), \(size), \(PhononText.localized(status))")
                 }
             }
             Section {
@@ -195,7 +195,7 @@ struct ManageLanguagesView: View {
                     .disabled(jobs.running || downloads.isEmpty)
                 Button("Remove Selected") { confirmRemoval = true }
                     .disabled(jobs.running || removals.isEmpty)
-                if jobs.running { Button(jobs.removing ? "Cancel removal" : "Cancel download") { jobs.cancel() } }
+                if jobs.running { Button(PhononText.localized(jobs.removing ? "Cancel removal" : "Cancel download")) { jobs.cancel() } }
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
         }

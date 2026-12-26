@@ -18,14 +18,14 @@ struct SteppedPicker<Choice, ID: Equatable, PickerView: View>: View {
     var body: some View {
         HStack {
             step(-1, direction: "Previous", symbol: "chevron.left")
-            picker().frame(maxWidth: .infinity)
+            picker().frame(minWidth: 0, maxWidth: .infinity).clipped()
             step(1, direction: "Next", symbol: "chevron.right")
         }
     }
 
     private func step(_ offset: Int, direction: String, symbol: String) -> some View {
         let target = Self.adjacent(in: choices, selection: selection, id: id, by: offset)
-        let action = "\(direction) \(title)"
+        let action = PhononText.localized("\(direction) \(title)")
         let label = target.map { "\(action): \(name($0))" } ?? action
         return Button {
             if let target { select(target) }

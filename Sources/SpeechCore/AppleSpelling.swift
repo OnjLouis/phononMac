@@ -7,6 +7,35 @@ enum AppleSpelling {
         "\u{0629}": "\u{062A}\u{064E}\u{0627}\u{0621}\u{0652} \u{0645}\u{064E}\u{0631}\u{0652}\u{0628}\u{064F}\u{0648}\u{0637}\u{064E}\u{0629}!",
         "\u{0649}": "\u{0623}\u{064E}\u{0644}\u{0650}\u{0641}\u{0652} \u{0645}\u{064E}\u{0642}\u{0652}\u{0635}\u{064F}\u{0648}\u{0631}\u{064E}\u{0629}!",
     ]
+    private static let arabicMarks: [Unicode.Scalar: String] = [
+        "\u{064B}": "تَنْوِين الفَتْح", "\u{064C}": "تَنْوِين الضَّمّ",
+        "\u{064D}": "تَنْوِين الكَسْر", "\u{064E}": "فَتْحَة",
+        "\u{064F}": "ضَمَّة", "\u{0650}": "كَسْرَة",
+        "\u{0651}": "شَدَّة", "\u{0652}": "سُكُون",
+    ]
+
+    private static func arabicCharacter(_ key: Character) -> String? {
+        let scalars = String(key).precomposedStringWithCanonicalMapping.unicodeScalars
+        let base = scalars.filter { arabicMarks[$0] == nil }
+        let marks = scalars.filter { arabicMarks[$0] != nil }
+        guard base.count <= 1 else { return nil }
+        var words: [String] = []
+        if let letter = base.first {
+            let glyph = Character(letter)
+            guard let name = arabicLetterNames[glyph] ?? SpellingData.prompts["ar"]?[glyph],
+                  (0x0600...0x06FF).contains(letter.value) else { return nil }
+            switch glyph {
+            case "ر": words.append("رَاء")
+            case "ب": words.append("بَاء")
+            default: words.append(String(name.dropLast()))
+            }
+        }
+        // Unicode canonical order places the vowel before shadda; read the doubling first.
+        if marks.contains("\u{0651}") { words.append("شَدَّة") }
+        words += marks.filter { $0 != "\u{0651}" }.compactMap { arabicMarks[$0] }
+        return words.isEmpty ? nil : words.joined(separator: " ") + "!"
+    }
+
     private static let control = try! NSRegularExpression(
         pattern: #"(?<!\S)([\[(]?)ctrl([\])]?[.,;:!?]?)(?!\S|\s*\+)"#,
         options: .caseInsensitive)
@@ -21,8 +50,9 @@ enum AppleSpelling {
 
     static func text(_ text: String, spellOut: [NSRange], language: String, voiceLocale: String?) -> String {
         // Typing echo can send just the character, without a say-as tag.
-        if language == "ar", spellOut.isEmpty, let glyph = text.first,
-           let name = arabicLetterNames[glyph], text == String(glyph) {
+        if language == "ar", spellOut.isEmpty, let glyph = text.first, text.count == 1,
+           (glyph == "ر" || arabicLetterNames[glyph] != nil || glyph.unicodeScalars.contains(where: { arabicMarks[$0] != nil })),
+           let name = arabicCharacter(glyph) {
             return name
         }
         let target = NSMutableString(string: text)
@@ -37,7 +67,7 @@ enum AppleSpelling {
             control.replaceMatches(in: target, range: NSRange(location: 0, length: target.length),
                                    withTemplate: "$1Control$2")
         }
-        return target as String
+        return KoreanEmoji.expand(target as String, language: language)
     }
 
     private static func prompt(_ key: Character, language: String, voiceLocale: String?) -> String? {
@@ -45,6 +75,7 @@ enum AppleSpelling {
            let digit = key.wholeNumberValue, let glyph = String(digit).first {
             return SpellingData.prompts[language]?[glyph]
         }
+        if language == "ar", let name = arabicCharacter(key) { return name }
         guard key.isLetter else { return nil }
         let normalized = String(key).precomposedStringWithCompatibilityMapping.lowercased()
         guard normalized.count == 1, let glyph = normalized.first else { return nil }

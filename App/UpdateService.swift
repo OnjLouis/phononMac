@@ -85,19 +85,19 @@ private final class DownloadLimit: UpdateRedirectPolicy, URLSessionDownloadDeleg
                     status = "Phonon for Mac is up to date."
                     return
                 }
-                status = "Version \(manifest.version) is available."
+                status = PhononText.format("Version %1$@ is available.", manifest.version)
                 let alert = NSAlert()
-                alert.messageText = "Phonon \(manifest.version) Is Available"
-                alert.informativeText = "\(manifest.notes)\n\nInstall this signed and notarized update? This settings app will close and reopen. VoiceOver can keep speaking; restart VoiceOver afterward when convenient."
-                alert.addButton(withTitle: "Install"); alert.addButton(withTitle: "Not Now")
+                alert.messageText = PhononText.format("Phonon %1$@ Is Available", manifest.version)
+                alert.informativeText = manifest.notes + "\n\n" + PhononText.localized("Install this signed and notarized update? This settings app will close and reopen. VoiceOver can keep speaking; restart VoiceOver afterward when convenient.")
+                alert.addButton(withTitle: PhononText.localized("Install")); alert.addButton(withTitle: PhononText.localized("Not Now"))
                 guard alert.runModal() == .alertFirstButtonReturn else { return }
                 try await install(manifest)
             } catch is CancellationError {
                 status = "Update check cancelled."
             } catch {
-                status = "Update check failed: \(error.localizedDescription)"
+                status = PhononText.format("Update check failed: %1$@", error.localizedDescription)
                 if manual {
-                    let alert = NSAlert(); alert.messageText = "Could Not Update Phonon"
+                    let alert = NSAlert(); alert.messageText = PhononText.localized("Could Not Update Phonon")
                     alert.informativeText = error.localizedDescription; alert.runModal()
                 }
             }
@@ -121,7 +121,7 @@ private final class DownloadLimit: UpdateRedirectPolicy, URLSessionDownloadDeleg
         guard let free, free.int64Value > manifest.size * 4 + 536_870_912 else {
             throw UpdateFailure.invalid("There is not enough free space to stage this update safely.")
         }
-        status = "Downloading version \(manifest.version)..."
+        status = PhononText.format("Downloading version %1$@...", manifest.version)
         guard let packageURL = URL(string: manifest.downloadUrl) else {
             throw UpdateFailure.invalid("The signed download address is invalid.")
         }

@@ -23,9 +23,7 @@ struct MacReadingFallbackPicker: View {
         })
     }
     private func name(_ locale: String) -> String {
-        locale == "characters" || locale == "en"
-            ? "English Character Voices"
-            : Locale.current.localizedString(forIdentifier: locale) ?? locale
+        PhononText.voiceLanguage(locale)
     }
     var body: some View {
         Form {
@@ -41,6 +39,6 @@ struct MacReadingFallbackPicker: View {
             Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
         }
         .padding(20)
-        .frame(minWidth: 390)
+        .frame(minWidth: 460)
     }
 }

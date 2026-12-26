@@ -2,6 +2,52 @@ import XCTest
 @testable import SpeechCore
 
 final class AppleSpellingTests: XCTestCase {
+    func testKoreanEmojiNames() throws {
+        XCTAssertEqual(SpeechRequest(text: "😀").synthesisText(language: "ar"), "وجه بابتسامة عريضة")
+        XCTAssertEqual(SpeechRequest(text: "😀").synthesisText(language: "fi"), "leveä hymy")
+        XCTAssertEqual(SpeechRequest(text: "😀").synthesisText(language: "hi"), "दाँत दिखाता चेहरा")
+        XCTAssertEqual(SpeechRequest(text: "😀").synthesisText(language: "it"), "faccina con un gran sorriso")
+        XCTAssertEqual(SpeechRequest(text: "😀").synthesisText(language: "ja"), "にっこり笑う")
+        XCTAssertEqual(SpeechRequest(text: "😀").synthesisText(language: "ko"), "활짝 웃는 얼굴")
+        XCTAssertEqual(SpeechRequest(text: "😀").synthesisText(language: "nl"), "grijnzend gezicht")
+        XCTAssertEqual(SpeechRequest(text: "😀").synthesisText(language: "no"), "glisefjes")
+        XCTAssertEqual(SpeechRequest(text: "😀").synthesisText(language: "pl"), "szeroko uśmiechnięta twarz")
+        XCTAssertEqual(SpeechRequest(text: "😀").synthesisText(language: "sv"), "ansikte med stort leende")
+        XCTAssertEqual(SpeechRequest(text: "🕳").synthesisText(language: "ko"), "구멍")
+        XCTAssertEqual(SpeechRequest(text: "🕳️").synthesisText(language: "ko"), "구멍")
+        for (input, expected) in [("😀", "활짝 웃는 얼굴"), ("❤️", "빨간색 하트"),
+                                  ("👩🏽‍💻", "여자 기술 전문가: 갈색 피부"), ("🇰🇷", "깃발: 대한민국"),
+                                  ("1️⃣", "키 캡: 1"), ("안녕😀오늘", "안녕 활짝 웃는 얼굴 오늘"),
+                                  ("😀👍🏽", "활짝 웃는 얼굴 올린 엄지: 갈색 피부")] {
+            let echo = SpeechRequest(text: input)
+            XCTAssertEqual(echo.synthesisText(language: "ko"), expected)
+            XCTAssertEqual(echo.synthesisText(language: "en"), input)
+        }
+        let marked = try SpeechRequest.parse("<speak><say-as interpret-as='characters'>❤️</say-as></speak>")
+        XCTAssertEqual(marked.synthesisText(language: "ko"), "빨간색 하트")
+        for text in ["한글 © 1 * #", "활짝 웃는 얼굴", "한글", "♥︎"] {
+            XCTAssertEqual(SpeechRequest(text: text).synthesisText(language: "ko"), text)
+        }
+    }
+
+    func testArabicCharacterMarksAndEcho() throws {
+        let samples = [("بَ", "بَاء فَتْحَة"), ("بِ", "بَاء كَسْرَة"), ("بُ", "بَاء ضَمَّة"),
+                       ("بّ", "بَاء شَدَّة"), ("بٌ", "بَاء تَنْوِين الضَّمّ"), ("بْ", "بَاء سُكُون"),
+                       ("بًّ", "بَاء شَدَّة تَنْوِين الفَتْح"), ("بِّ", "بَاء شَدَّة كَسْرَة"),
+                       ("ٍ", "تَنْوِين الكَسْر"), ("ر", "رَاء")]
+        for (glyph, expected) in samples {
+            let echo = SpeechRequest(text: glyph)
+            let spelled = try SpeechRequest.parse("<speak><say-as interpret-as='characters'>\(glyph)</say-as></speak>")
+            for request in [echo, spelled] {
+                XCTAssertEqual(request.synthesisText(language: "ar"), expected + "!")
+                XCTAssertEqual(request.synthesisText(language: "en"), glyph)
+            }
+        }
+        for word in ["كَتَبَ", "بَ بِ بُ بّ بٌ", "رَحْمَةٌ", "بَاب", "بَٰ"] {
+            XCTAssertEqual(SpeechRequest(text: word).synthesisText(language: "ar"), word)
+        }
+    }
+
     func testSpellingIsOnlyAppliedToMarkedText() throws {
         let request = try SpeechRequest.parse("<speak>  G then <say-as interpret-as='characters'>GU7</say-as> then U.  </speak>")
         XCTAssertEqual(request.synthesisText(language: "en"), "G then jee! you! seven! then U.")

@@ -39,7 +39,7 @@ struct MacImportView: View {
                 }
             }.accessibilityLabel("Imported voices")
                 .help("Select a voice to change its language or remove it.")
-            HStack {
+            PreviewActionLayout {
                 Button("Add Voice", systemImage: "plus", action: pickVoice).disabled(picking)
                     .help("Choose a compatible Phonon voice file in safetensors format.")
                 Button("Change Language") { changeLanguage() }.disabled(selected == nil)
@@ -47,7 +47,6 @@ struct MacImportView: View {
                 Button("Remove Voice", systemImage: "minus", role: .destructive) { confirmingRemoval = true }
                     .disabled(selected == nil)
                     .help("Asks before removing the voice from Phonon and VoiceOver.")
-                Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
         }
@@ -78,13 +77,13 @@ struct MacImportView: View {
                         .help("Reads a sample before you save. It uses English if no language is set.")
                     Button("Stop Preview") { preview.stop() }.disabled(!preview.playing)
                 }
-                if !preview.message.isEmpty { Text(preview.message) }
+                if !preview.message.isEmpty { Text(PhononText.localized(preview.message)) }
                 HStack {
                     Button("Cancel", role: .cancel) { editing = false }.keyboardShortcut(.cancelAction).disabled(saving)
-                    Button(existing == nil ? "Import" : "Save") { save() }
+                    Button(PhononText.localized(existing == nil ? "Import" : "Save")) { save() }
                         .keyboardShortcut(.defaultAction).disabled(locale.isEmpty || saving)
-                        .help(existing == nil ? "Adds this voice to Phonon and VoiceOver."
-                                              : "Saves the new language for this voice.")
+                        .help(PhononText.localized(existing == nil ? "Adds this voice to Phonon and VoiceOver."
+                                              : "Saves the new language for this voice."))
                 }
             }.padding().frame(minWidth: 360).interactiveDismissDisabled(saving).onDisappear { preview.stop() }
         }
@@ -93,12 +92,12 @@ struct MacImportView: View {
         }
         .alert("Phonon voices", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }
-        } message: { Text(error ?? "") }
+        } message: { Text(PhononText.localized(error ?? "")) }
     }
 
     private func pickVoice() {
         let panel = NSOpenPanel()
-        panel.title = "Choose a Phonon voice"
+        panel.title = PhononText.localized("Choose a Phonon voice")
         panel.allowedContentTypes = [UTType(filenameExtension: "safetensors") ?? .data]
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
@@ -139,8 +138,8 @@ struct MacImportView: View {
     }
 
     private func languageName(_ code: String) -> String {
-        let name = Locale.current.localizedString(forIdentifier: code) ?? code
-        return OptionalLanguages.importAvailable(code) ? name : name + ", language pack not installed"
+        let name = PhononText.voiceLanguage(code)
+        return OptionalLanguages.importAvailable(code) ? name : PhononText.format("%1$@, language pack not installed", name)
     }
 
     private func load() {

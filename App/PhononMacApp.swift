@@ -25,16 +25,14 @@ import OSLog
     var locales: [String] { Set(catalogue.map(\.locale)).sorted() }
     var voices: [VoiceDefinition] { catalogue.filter { $0.locale == locale } }
     var statusText: String {
-        guard ready else { return status }
-        let stock = VoiceCatalog.all
-        let languages = Set(stock.map(\.language)).count
-        let imports = imported.count == 1 ? "voice" : "voices"
+        let state = PhononText.localized(status)
+        guard ready else { return state }
         let selection = voices.first { $0.selection == selectedName }
         let last = PlaybackStatus(defaults: UserDefaults(suiteName: VoiceCatalog.group))
             .label(pack: selection?.pack?.id, imported: selection?.importedStem != nil)
-        return "\(status) \(stock.count) built-in voices in \(languages) languages. \(imported.count) imported \(imports)."
-            + OptionalLanguages.installedSummary(downloaded)
-            + (last.map { " Last synthesis for this model: \($0)." } ?? "")
+        return state + " " + PhononText.summary(imported: imported.count)
+            + PhononText.installedSummary(downloaded)
+            + (last.map { " " + PhononText.format("Last synthesis for this model: %1$@.", $0) } ?? "")
     }
 
     override init() {
@@ -127,7 +125,7 @@ import OSLog
             languageJobs.prepareExisting(preferred: locale)
             logger.info("Model preparation complete; \(VoiceCatalog.all.count, privacy: .public) voices are ready")
         } catch {
-            status = "Voices could not be prepared: \(error.localizedDescription)"
+            status = PhononText.format("Voices could not be prepared: %1$@", error.localizedDescription)
             logger.error("Model preparation failed: \(error.localizedDescription, privacy: .public)")
         }
     }
@@ -143,7 +141,7 @@ import OSLog
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
         activeUtterance = utterance
-        speaking = true; status = "Speaking with \(definition.name)."
+        speaking = true; status = PhononText.format("Speaking with %1$@.", definition.name)
         synthesizer.speak(utterance)
     }
     func stop() {
@@ -178,10 +176,10 @@ import OSLog
             return .terminateNow
         }
         let alert = NSAlert()
-        alert.messageText = jobs.removing ? "Language removal is in progress." : "Language downloads are still running."
-        alert.informativeText = "Keep Phonon open to finish, or cancel and quit. Finished languages will stay installed."
-        alert.addButton(withTitle: "Keep Phonon Open")
-        alert.addButton(withTitle: "Cancel and Quit")
+        alert.messageText = PhononText.localized(jobs.removing ? "Language removal is in progress." : "Language downloads are still running.")
+        alert.informativeText = PhononText.localized("Keep Phonon open to finish, or cancel and quit. Finished languages will stay installed.")
+        alert.addButton(withTitle: PhononText.localized("Keep Phonon Open"))
+        alert.addButton(withTitle: PhononText.localized("Cancel and Quit"))
         guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         waiting = true
         Task {
@@ -197,6 +195,8 @@ import OSLog
     @NSApplicationDelegateAdaptor(QuitWhileDownloading.self) private var appDelegate
     @StateObject private var model = AppModel()
     @StateObject private var updater = UpdateService()
+    @AppStorage(PhononText.preference) private var interfaceLanguage = ""
+    @State private var showingHelp = false
     @State private var managing = false
     @State private var managingLanguages = false
     @State private var choosingReadingFallback = false
@@ -212,7 +212,9 @@ import OSLog
     @AppStorage("playOnVoiceChange") private var playOnVoiceChange = false
     var body: some Scene {
         WindowGroup("Phonon for Mac") {
-            ScrollView { settingsForm }
+            ScrollView(.vertical) { settingsForm }
+                .environment(\.locale, Locale(identifier: PhononText.resolved(interfaceLanguage)))
+                .environment(\.layoutDirection, PhononText.resolved(interfaceLanguage) == "ar" ? .rightToLeft : .leftToRight)
                 .frame(minWidth: 540, minHeight: 340)
                 .onOpenURL(perform: openVoiceFile)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -229,8 +231,16 @@ import OSLog
 
     private var settingsForm: some View {
         Group {
-            Form {
+            // A column form can force a wide ideal size when a picker or status grows.
+            VStack(alignment: .leading, spacing: 10) {
                 Text("Phonon for Mac \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").font(.headline)
+                Picker("App language", selection: $interfaceLanguage) {
+                    Text("System default").tag("")
+                    ForEach(PhononText.languages, id: \.self) { code in
+                        Text(PhononText.name(code)).tag(code)
+                    }
+                }
+                .help("Changes menus and Help, not the speaking voice.")
                 SteppedPicker(title: "language", choices: model.locales, selection: model.locale, id: \.self,
                               name: languageName, select: model.selectLanguage) {
                     Picker("Language", selection: Binding(get: { model.locale }, set: model.selectLanguage)) {
@@ -251,7 +261,7 @@ import OSLog
                 Toggle("Play when voice changes", isOn: $playOnVoiceChange)
                     .help("Reads the current test text when you select a voice.")
                 Picker("Pause length", selection: $pauseLength) {
-                    ForEach(PauseLength.allCases) { Text($0.label).tag($0) }
+                    ForEach(PauseLength.allCases) { Text(PhononText.localized($0.label)).tag($0) }
                 }
                 .help("Adjusts gaps in Phonon speech, including in VoiceOver.")
                 Toggle("Ignore system pitch changes", isOn: $ignoreSystemPitch)
@@ -279,15 +289,16 @@ import OSLog
                         .help("Replaces your test text with the sample for the selected language.")
                     Button("Refresh Voices") { model.refresh() }.disabled(!model.ready)
                         .help("Refreshes the voice list available to Phonon and VoiceOver.")
-                    Button("Open Manual") {
-                        if let url = Bundle.main.url(forResource: "Manual", withExtension: "html") { NSWorkspace.shared.open(url) }
-                    }
-                    .help("Opens the Phonon manual in your browser.")
+                    Button("Help") { showingHelp = true }
+                        .keyboardShortcut("?", modifiers: .command)
+                        .help("Opens the guide to using Phonon with VoiceOver.")
+                        .sheet(isPresented: $showingHelp) { MacHelpView() }
                 }
                 Text(model.statusText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .focusable()
-                    .accessibilityLabel("Status: \(model.statusText)")
+                    .accessibilityLabel(PhononText.format("Status: %1$@", model.statusText))
                 Button("Manage Languages") { model.stop(); managingLanguages = true }.disabled(!model.ready)
                     .help("Installs or removes optional languages.")
                     .sheet(isPresented: $managingLanguages, onDismiss: presentIncomingVoice) { ManageLanguagesView(jobs: model.languageJobs, update: model.refreshLanguages) }
@@ -296,18 +307,18 @@ import OSLog
                     .sheet(isPresented: $managing) { MacImportView(incoming: $incomingVoice, onChange: model.refreshImports) }
                 Divider()
                 Picker("Check for updates", selection: $updateFrequency) {
-                    ForEach(UpdateFrequency.allCases) { value in Text(value.title).tag(value.rawValue) }
+                    ForEach(UpdateFrequency.allCases) { value in Text(PhononText.localized(value.title)).tag(value.rawValue) }
                 }
                 .help("Sets how often Phonon automatically checks for updates.")
                 Button("Check Now") { updater.check() }.disabled(updater.busy)
                     .help("Checks immediately and asks before installing an update.")
                 if !updater.status.isEmpty {
-                    Text(updater.status).fixedSize(horizontal: false, vertical: true)
+                    Text(PhononText.localized(updater.status)).fixedSize(horizontal: false, vertical: true)
                 }
-                Link("Uses Gradium Phonon", destination: URL(string: "https://gradium.ai/")!)
+                Link("Uses Gradium Phonon · gradium.ai", destination: URL(string: "https://gradium.ai/")!)
                 Link("Andre's software catalogue", destination: URL(string: "https://onj.me/software/")!)
             }
-            .formStyle(.columns)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
         }
     }
@@ -328,8 +339,7 @@ import OSLog
         else { managing = true }
     }
     private func languageName(_ locale: String) -> String {
-        locale == "characters" || locale == "en" ? "English Character Voices" :
-            Locale.current.localizedString(forIdentifier: locale) ?? locale
+        PhononText.voiceLanguage(locale)
     }
     private var previewField: some View {
         let revision = model.previewRevision

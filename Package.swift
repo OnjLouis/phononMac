@@ -11,7 +11,8 @@ let package = Package(
     targets: [
         .target(name: "SonicDSP", path: "Vendor/Sonic", publicHeadersPath: "include"),
         .target(name: "SpeechCore", dependencies: ["SonicDSP", .product(name: "ptts", package: "PhononTTS"),
-                                                    .product(name: "ZIPFoundation", package: "ZIPFoundation")]),
+                                                    .product(name: "ZIPFoundation", package: "ZIPFoundation")],
+                resources: [.process("Resources")]),
         .target(name: "UpdateCore"),
         .target(name: "VoiceCatalog", dependencies: ["SpeechCore"], path: "Shared"),
         .testTarget(name: "SpeechCoreTests", dependencies: ["SpeechCore", .product(name: "ptts", package: "PhononTTS")]),
