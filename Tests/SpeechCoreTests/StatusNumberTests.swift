@@ -2,6 +2,30 @@ import XCTest
 @testable import SpeechCore
 
 final class StatusNumberTests: XCTestCase {
+    func testFrenchListPositionsAreSpokenOnceAsCardinals() throws {
+        for (input, expected) in [
+            ("11 sur 33", "onze sur trente-trois"),
+            ("33 sur 33", "trente-trois sur trente-trois"),
+            ("101 sur 111", "cent un, sur cent onze"),
+            ("999 sur 1000", "neuf cent quatre-vingt-dix-neuf, sur mille"),
+            ("21\u{00A0}sur\u{202F}21.", "vingt et un sur vingt et un."),
+            ("71 sur 77", "soixante et onze sur soixante-dix-sept"),
+            ("0 sur 10", "zéro sur dix")
+        ] {
+            let request = try SpeechRequest.parse("<speak>\(input)</speak>")
+            XCTAssertEqual(request.synthesisText(language: "fr", voiceLocale: "fr-FR"), expected, input)
+        }
+        for untouched in ["01 sur 33", "11 sur 033", "11/33", "11 sur 33 sur 33", "11 sur 33.txt",
+                          "chapitre 11 sur 33", "11 sur 33 éléments", "11 sur 0", "34 sur 33", "3,5 sur 10"] {
+            XCTAssertEqual(SpeechRequest(text: untouched).synthesisText(language: "fr"), untouched)
+        }
+        for other in ["ar","de","en","es","fi","hi","it","ja","ko","nl","no","pl","pt","sv"] {
+            XCTAssertEqual(SpeechRequest(text: "11 sur 33").synthesisText(language: other), "11 sur 33")
+        }
+        let explicit = try SpeechRequest.parse("<speak><say-as interpret-as='date'>11 sur 33</say-as></speak>")
+        XCTAssertEqual(explicit.synthesisText(language: "fr"), "11 sur 33")
+    }
+
     func testBareEnglishDigitsUseTheSamePromptsAsCharacterReading() throws {
         for locale in ["en-GB", "en-US"] {
             for (digit, word) in ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"].enumerated() {

@@ -35,6 +35,8 @@ enum StatusNumbers {
     private static let clock = try! NSRegularExpression(pattern: #"\A([01]?[0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?\z"#)
     private static let percent = try! NSRegularExpression(pattern: #"\A([^\p{N}/\\%@:\r\n]{1,48}[:,]\s*)?([0-9]{1,3})\s*(\S.*?)\z"#)
     private static let bars = try! NSRegularExpression(pattern: #"\A([0-5]) av ([1-5]) stolper\z"#)
+    private static let frenchPosition = try! NSRegularExpression(
+        pattern: #"\A(0|[1-9][0-9]{0,5})\h+sur\h+([1-9][0-9]{0,5})(\.?)\z"#, options: .caseInsensitive)
 
     static func clockFieldFragment(_ text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -66,7 +68,8 @@ enum StatusNumbers {
         let percentage = percent.firstMatch(in: input, range: range)
         let signal = language == "no" ? bars.firstMatch(in: input, range: range) : nil
         let wholeNumber = cardinal.firstMatch(in: input, range: range) != nil ? Int(input) : nil
-        guard wholeNumber != nil || clockParts != nil || percentage != nil || signal != nil else { return nil }
+        let position = language == "fr" ? frenchPosition.firstMatch(in: input, range: range) : nil
+        guard wholeNumber != nil || clockParts != nil || percentage != nil || signal != nil || position != nil else { return nil }
 
         let requestedLocale = voiceLocale?.replacingOccurrences(of: "_", with: "-")
         let primary = requestedLocale?.split(separator: "-").first?.lowercased()
@@ -87,6 +90,15 @@ enum StatusNumbers {
         }
 
         if let wholeNumber { return words(wholeNumber) }
+        if let position, let index = field(position, 1).flatMap(Int.init),
+           let count = field(position, 2).flatMap(Int.init), index <= count,
+           let current = words(index), let total = words(count) {
+            // Keep short positions continuous. A boundary between long cardinals
+            // helps voices that swallow "sur" or repeat part of the total.
+            let join = index >= 100 ? ", sur " : " sur "
+            return (current + join + total).replacingOccurrences(of: "-et-", with: " et ")
+                + (field(position, 3) ?? "")
+        }
         if let signal, let level = field(signal, 1).flatMap(Int.init), let max = field(signal, 2).flatMap(Int.init),
            level <= max, let current = words(level), let total = words(max) {
             return "\(current) av \(total) stolper"

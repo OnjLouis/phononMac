@@ -158,6 +158,10 @@ configuration. The provider generates audio locally and does not contact GitHub.
 
 ## Changelog
 
+### 2.0.14
+
+- French voices now spell out list positions such as 11 sur 33 to help prevent skipped or repeated numbers.
+
 ### 2.0.13
 
 - Choose App language independently of the voice. Menus and Help are available

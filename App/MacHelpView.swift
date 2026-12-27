@@ -10,6 +10,8 @@ struct MacHelpView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(PhononText.format("What's new in %1$@", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")).font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("French voices read list positions such as 11 sur 33 more clearly.")
+                    Text(PhononText.format("What's new in %1$@", "2.0.13")).font(.headline).accessibilityAddTraits(.isHeader)
                     Text("Choose App language on the main screen to change menus and Help. This does not change the speaking voice.")
                     Text("Downloaded languages now read emoji names. Arabic and French pronunciation has improved, including Arabic letter names and vowel marks.")
                     Text("The language and voice menus now fit narrower windows.")
