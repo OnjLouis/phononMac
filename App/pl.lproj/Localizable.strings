@@ -244,3 +244,5 @@
 "Install" = "Zainstaluj";
 
 "Clearer German recording names and numbers, improved fractions and scores in more languages, and more natural sentence breaks." = "Niemieckie głosy wyraźniej czytają nazwy nagrań i liczby. Poprawiono odczytywanie ułamków i wyników w kolejnych językach. Pauzy między zdaniami są bardziej naturalne.";
+
+"Full dates with slashes are easier to understand in all 15 languages. Polish scores and ratios use more natural wording." = "Pełne daty z ukośnikami są bardziej zrozumiałe we wszystkich 15 językach. Wyniki i proporcje brzmią naturalniej po polsku.";

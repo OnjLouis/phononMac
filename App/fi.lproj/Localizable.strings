@@ -244,3 +244,5 @@
 "Install" = "Asenna";
 
 "Clearer German recording names and numbers, improved fractions and scores in more languages, and more natural sentence breaks." = "Saksankieliset äänet lukevat tallenteiden nimet ja luvut selkeämmin. Murtolukujen ja tulosten lukeminen parani useilla kielillä. Virkkeiden väliset tauot ovat luontevampia.";
+
+"Full dates with slashes are easier to understand in all 15 languages. Polish scores and ratios use more natural wording." = "Kauttaviivoin kirjoitetut päivämäärät ovat selkeämpiä kaikilla 15 kielellä. Puolankieliset tulokset ja suhdeluvut kuulostavat luontevammilta.";

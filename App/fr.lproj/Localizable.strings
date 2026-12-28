@@ -244,3 +244,5 @@
 "Install" = "Installer";
 
 "Clearer German recording names and numbers, improved fractions and scores in more languages, and more natural sentence breaks." = "Les noms des enregistrements et les nombres sont plus clairs en allemand. La lecture des fractions et des scores s’améliore dans plusieurs langues. Les pauses entre les phrases sont plus naturelles.";
+
+"Full dates with slashes are easier to understand in all 15 languages. Polish scores and ratios use more natural wording." = "Les dates complètes avec des barres obliques sont plus claires dans les 15 langues. Les scores et les rapports sont plus naturels en polonais.";

@@ -244,3 +244,5 @@
 "Install" = "インストール";
 
 "Clearer German recording names and numbers, improved fractions and scores in more languages, and more natural sentence breaks." = "ドイツ語で録音名と数字をより明瞭に読み上げるようになりました。複数の言語で分数と得点の読み上げを改善し、文の区切りもより自然になりました。";
+
+"Full dates with slashes are easier to understand in all 15 languages. Polish scores and ratios use more natural wording." = "15言語すべてで、スラッシュ区切りの年月日が聞き取りやすくなりました。ポーランド語の得点と比率の読み上げもより自然になりました。";

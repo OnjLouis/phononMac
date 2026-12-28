@@ -244,3 +244,5 @@
 "Install" = "تثبيت";
 
 "Clearer German recording names and numbers, improved fractions and scores in more languages, and more natural sentence breaks." = "تحسّنت قراءة أسماء التسجيلات والأرقام بالألمانية والكسور والنتائج بلغات إضافية، وأصبحت الوقفات بين الجمل أكثر طبيعية.";
+
+"Full dates with slashes are easier to understand in all 15 languages. Polish scores and ratios use more natural wording." = "أصبح فهم التواريخ الكاملة المكتوبة بشرطات مائلة أسهل في اللغات الخمس عشرة، وأصبح نطق النتائج والنسب باللغة البولندية أكثر طبيعية.";

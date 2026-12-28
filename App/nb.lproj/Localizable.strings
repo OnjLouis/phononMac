@@ -244,3 +244,5 @@
 "Install" = "Installer";
 
 "Clearer German recording names and numbers, improved fractions and scores in more languages, and more natural sentence breaks." = "Tyske stemmer leser opptaksnavn og tall tydeligere. Brøker og resultater leses bedre på flere språk, og pausene mellom setninger er mer naturlige.";
+
+"Full dates with slashes are easier to understand in all 15 languages. Polish scores and ratios use more natural wording." = "Fullstendige datoer med skråstrek er lettere å forstå på alle 15 språk. Resultater og forholdstall leses mer naturlig på polsk.";

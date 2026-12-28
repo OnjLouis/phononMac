@@ -10,6 +10,8 @@ struct MacHelpView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(PhononText.format("What's new in %1$@", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")).font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("Full dates with slashes are easier to understand in all 15 languages. Polish scores and ratios use more natural wording.")
+                    Text(PhononText.format("What's new in %1$@", "2.0.15")).font(.headline).accessibilityAddTraits(.isHeader)
                     Text("Clearer German recording names and numbers, improved fractions and scores in more languages, and more natural sentence breaks.")
                     Text(PhononText.format("What's new in %1$@", "2.0.14")).font(.headline).accessibilityAddTraits(.isHeader)
                     Text("French voices read list positions such as 11 sur 33 more clearly.")
