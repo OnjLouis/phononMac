@@ -84,3 +84,5 @@ Local wrapper changes verify and stage bundled models before replacement,
 restore the previous directory if the replacement move fails, and preserve a
 matching export's compiled cache. They do not change the public speech API.
 Upstream and dependency licence notices are in `Resources/Licenses`.
+
+After the 2.0.14 runtime patches, apply these in order for 2.0.15: ptts-sentences-505.patch, ptts-standards-519-521.patch, ptts-multilingual-notation.patch.

@@ -242,3 +242,5 @@
 "Downloading, %1$@ percent" = "Téléchargement, %1$@ pour cent";
 "View the full English manual in your browser." = "Affiche le manuel complet en anglais dans votre navigateur.";
 "Install" = "Installer";
+
+"Clearer German recording names and numbers, improved fractions and scores in more languages, and more natural sentence breaks." = "Les noms des enregistrements et les nombres sont plus clairs en allemand. La lecture des fractions et des scores s’améliore dans plusieurs langues. Les pauses entre les phrases sont plus naturelles.";

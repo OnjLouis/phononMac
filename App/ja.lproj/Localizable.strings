@@ -242,3 +242,5 @@
 "Downloading, %1$@ percent" = "ダウンロード中、%1$@ パーセント";
 "View the full English manual in your browser." = "ブラウザで英語の完全マニュアルを表示します。";
 "Install" = "インストール";
+
+"Clearer German recording names and numbers, improved fractions and scores in more languages, and more natural sentence breaks." = "ドイツ語で録音名と数字をより明瞭に読み上げるようになりました。複数の言語で分数と得点の読み上げを改善し、文の区切りもより自然になりました。";
