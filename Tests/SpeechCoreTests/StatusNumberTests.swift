@@ -128,4 +128,20 @@ final class StatusNumberTests: XCTestCase {
         XCTAssertEqual(SpeechRequest(text: "Batteri: 34 prosent").synthesisText(language: "no"), "Batteri: trettifire prosent")
         XCTAssertEqual(SpeechRequest(text: "123%").synthesisText(language: "no"), "123%")
     }
+
+    func testImportedEnglishVoicesGetShortTimesAndPercentagesInWords() {
+        let spoken = [
+            "9:41": "nine forty-one", "6:05": "six oh five", "09:00": "nine o'clock",
+            "7:30 PM": "seven thirty PM", "80%": "eighty percent",
+            "Battery 80%": "Battery eighty percent", "Battery: 5%.": "Battery: five percent.",
+        ]
+        for (text, words) in spoken {
+            let request = SpeechRequest(text: text)
+            XCTAssertEqual(request.synthesisText(language: "en", voiceLocale: "en-GB", importedVoice: true), words, text)
+            XCTAssertEqual(request.synthesisText(language: "en", voiceLocale: "en-GB", importedVoice: false), text)
+        }
+        for text in ["13:25", "0:30", "45", "101%", "2.5%", "v2.0.12", "3/4", "12:01:30", "The ratio is 9:41"] {
+            XCTAssertEqual(SpeechRequest(text: text).synthesisText(language: "en", voiceLocale: "en-GB", importedVoice: true), text)
+        }
+    }
 }

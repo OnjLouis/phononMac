@@ -66,7 +66,8 @@ public actor NativeEngine {
             let processor = try SpeechProcessor(rate: request.rate, pitch: request.pitch, volume: request.volume,
                                                 volumeBoost: request.volumeBoost,
                                                 pauseLength: request.pauseLength)
-            let text = request.synthesisText(language: language, voiceLocale: voiceLocale)
+            let text = request.synthesisText(language: language, voiceLocale: voiceLocale,
+                                             importedVoice: externalVoice != nil || voice.hasPrefix("imported-"))
             let stats = try await engine.speak(text) { samples in
                 onAudio(processor.process(samples))
             }
