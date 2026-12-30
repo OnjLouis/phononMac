@@ -26,6 +26,75 @@ final class StatusNumberTests: XCTestCase {
         XCTAssertEqual(explicit.synthesisText(language: "fr"), "11 sur 33")
     }
 
+    func testGermanListPositionsUseCardinalWords() throws {
+        let examples = [
+            ("1 von 2", "eins von zwei"),
+            ("2 von 2", "zwei von zwei"),
+            ("11 von 33", "elf von dreiunddreißig"),
+            ("42 von 73", "zweiundvierzig von dreiundsiebzig"),
+            ("0 von 10", "null von zehn"),
+            ("1\u{00A0}von\u{202F}2.", "eins von zwei."),
+            ("Aufzählungszeichen Erster Listeneintrag 1 von 2", "Aufzählungszeichen Erster Listeneintrag eins von zwei"),
+            ("Aufzählungszeichen Erster Listeneintrag 2 von 2", "Aufzählungszeichen Erster Listeneintrag zwei von zwei"),
+            ("1. Erster nummerierter Eintrag 1 von 2", "1. Erster nummerierter Eintrag eins von zwei"),
+            ("Dokument 7 von 9", "Dokument sieben von neun")
+        ]
+        for (input, expected) in examples {
+            let request = try SpeechRequest.parse("<speak xml:lang='de-DE'>\(input)</speak>")
+            XCTAssertEqual(request.synthesisText(language: "de", voiceLocale: "de-DE"), expected, input)
+            XCTAssertEqual(SpeechRequest(text: input).synthesisText(language: "de"), expected, input)
+        }
+        for untouched in ["01 von 2", "1 von 02", "2 von 1", "1 von 0", "1/2", "1,2 von 3", "1.2 von 3",
+                          "1 von 2.wav", "1 von 2 Dateien", "AB-42 von 73", "https://example.org/1 von 2", "1 von 2 von 3",
+                          "1. Januar 2027", "Erster Listeneintrag eins von zwei"] {
+            XCTAssertEqual(SpeechRequest(text: untouched).synthesisText(language: "de"), untouched)
+        }
+        for language in ["en", "fr", "no", "sv", "nl", "ja"] {
+            XCTAssertEqual(SpeechRequest(text: "1 von 2").synthesisText(language: language), "1 von 2")
+        }
+        let explicit = try SpeechRequest.parse("<speak><say-as interpret-as='date'>1 von 2</say-as></speak>")
+        XCTAssertEqual(explicit.synthesisText(language: "de"), "1 von 2")
+        let split = try SpeechRequest.parse("<speak xml:lang='de-DE'>Aufzählungszeichen Eintrag<break time='90ms'/>1 von 2</speak>")
+        let prompts = split.parts.compactMap { part -> String? in
+            guard case .speech(let text, let offset) = part else { return nil }
+            return split.speechPart(text, sourceOffset: offset).synthesisText(language: "de", voiceLocale: "de-DE")
+        }
+        XCTAssertEqual(prompts, ["Aufzählungszeichen Eintrag", "eins von zwei"])
+
+    }
+
+    func testGermanStandaloneCalendarDaysAndOrdinalLabels() throws {
+        let examples = [
+            ("1. Januar", "Erster Januar"),
+            ("3. Februar", "Dritter Februar"),
+            ("7. März", "Siebter März"),
+            ("8. April", "Achter April"),
+            ("21. Mai", "Einundzwanzigster Mai"),
+            ("31. Dezember", "Einunddreißigster Dezember"),
+            ("1. Kapitel", "Erstes Kapitel"),
+            ("1. Datei", "Erste Datei"),
+            ("1. Absatz", "Erster Absatz"),
+            ("2. Kapitel", "Zweites Kapitel"),
+            ("3. Datei", "Dritte Datei"),
+            ("42. Absatz", "Zweiundvierzigster Absatz")
+        ]
+        for (input, expected) in examples {
+            let request = try SpeechRequest.parse("<speak xml:lang='de-DE'>\(input)</speak>")
+            XCTAssertEqual(request.synthesisText(language: "de", voiceLocale: "de-DE"), expected, input)
+            XCTAssertEqual(SpeechRequest(text: input).synthesisText(language: "de"), expected, input)
+        }
+        for unchanged in ["1. Öffne das Dokument.", "Am 1. Januar beginnt das Jahr.",
+                          "Der 1. Take ist fertig.", "1. Januar 2027", "1. Januar.txt", "31. Februar", "31. April", "0. Januar",
+                          "101. Kapitel", "1.1 Kapitel", "1. Datei.wav", "1. Absatz der Erklärung", "Erster Januar"] {
+            XCTAssertEqual(SpeechRequest(text: unchanged).synthesisText(language: "de"), unchanged)
+        }
+        for language in ["en", "fr", "no", "sv", "nl", "ja"] {
+            XCTAssertEqual(SpeechRequest(text: "1. Januar").synthesisText(language: language), "1. Januar")
+        }
+        let explicit = try SpeechRequest.parse("<speak><say-as interpret-as='characters'>1. Januar</say-as></speak>")
+        XCTAssertNotEqual(explicit.synthesisText(language: "de"), "Erster Januar")
+    }
+
     func testBareEnglishDigitsUseTheSamePromptsAsCharacterReading() throws {
         for locale in ["en-GB", "en-US"] {
             for (digit, word) in ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"].enumerated() {
