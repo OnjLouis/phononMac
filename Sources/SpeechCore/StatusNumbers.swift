@@ -34,6 +34,10 @@ enum StatusNumbers {
     private static let cardinal = try! NSRegularExpression(pattern: #"\A(?:0|[1-9][0-9]{0,3})\z"#)
     private static let clock = try! NSRegularExpression(pattern: #"\A([01]?[0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?\z"#)
     private static let percent = try! NSRegularExpression(pattern: #"\A([^\p{N}/\\%@:\r\n]{1,48}[:,]\s*)?([0-9]{1,3})\s*(\S.*?)\z"#)
+    private static let importedClock = try! NSRegularExpression(
+        pattern: #"^(1[0-2]|0?[1-9]):([0-5][0-9])( ?[AaPp]\.?[Mm]\.?)?([.,!?])?$"#)
+    private static let importedPercent = try! NSRegularExpression(
+        pattern: #"^([A-Za-z][A-Za-z ]{0,30}[:,]? )?([0-9]{1,3}) ?%([.,!?])?$"#)
     private static let bars = try! NSRegularExpression(pattern: #"\A([0-5]) av ([1-5]) stolper\z"#)
     private static let frenchPosition = try! NSRegularExpression(
         pattern: #"\A(0|[1-9][0-9]{0,5})\h+sur\h+([1-9][0-9]{0,5})(\.?)\z"#, options: .caseInsensitive)
@@ -49,6 +53,44 @@ enum StatusNumbers {
         guard digits.allSatisfy({ $0.isASCII && $0.isNumber }),
               let number = Int(digits), number < 60 else { return nil }
         return String(digits)
+    }
+
+    // Imported voices garble these short chunks when raw digits reach the model.
+    // Hours 0 and 13 to 23 stay with the engine, which already reads them.
+    static func importedEnglish(_ text: String, voiceLocale: String?) -> String? {
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let range = NSRange(input.startIndex..., in: input)
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: voiceLocale?.replacingOccurrences(of: "_", with: "-").lowercased() == "en-gb"
+            ? "en-GB" : "en-US")
+        formatter.numberStyle = .spellOut
+
+        func words(_ number: Int) -> String? {
+            formatter.string(from: NSNumber(value: number))?
+                .replacingOccurrences(of: "\u{00AD}", with: "")
+                .replacingOccurrences(of: "\u{200B}", with: "")
+        }
+        func field(_ match: NSTextCheckingResult, _ index: Int) -> String? {
+            Range(match.range(at: index), in: input).map { String(input[$0]) }
+        }
+
+        if let match = importedClock.firstMatch(in: input, range: range),
+           let hour = field(match, 1).flatMap(Int.init), let minute = field(match, 2).flatMap(Int.init),
+           let h = words(hour), let m = words(minute) {
+            let period = field(match, 3).map { " " + $0.trimmingCharacters(in: .whitespaces) }
+            let minutes: String
+            switch minute {
+            case 0: minutes = period == nil ? " o'clock" : ""
+            case 1...9: minutes = " oh " + m
+            default: minutes = " " + m
+            }
+            return h + minutes + (period ?? "") + (field(match, 4) ?? "")
+        }
+        if let match = importedPercent.firstMatch(in: input, range: range),
+           let number = field(match, 2).flatMap(Int.init), number <= 100, let amount = words(number) {
+            return (field(match, 1) ?? "") + amount + " percent" + (field(match, 3) ?? "")
+        }
+        return nil
     }
 
     static func prompt(_ text: String, language: String, voiceLocale: String?) -> String? {

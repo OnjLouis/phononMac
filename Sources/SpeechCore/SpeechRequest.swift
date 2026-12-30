@@ -57,11 +57,15 @@ public struct SpeechRequest {
         return delegate.finish()
     }
 
-    func synthesisText(language: String, voiceLocale: String? = nil) -> String {
+    func synthesisText(language: String, voiceLocale: String? = nil, importedVoice: Bool = false) -> String {
         var text = self.text
         if language == "en", allowsIsolatedEnglishDigit, spellOut.isEmpty,
            let prompt = AppleSpelling.isolatedEnglishDigit(text) {
             return prompt
+        }
+        if importedVoice, language == "en", !hasExplicitInterpretation, spellOut.isEmpty,
+           let spoken = StatusNumbers.importedEnglish(text, voiceLocale: voiceLocale) {
+            return spoken
         }
         if !hasExplicitInterpretation {
             text = StatusNumbers.clockFieldFragment(text) ?? text
