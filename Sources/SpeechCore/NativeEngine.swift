@@ -66,7 +66,11 @@ public actor NativeEngine {
             let processor = try SpeechProcessor(rate: request.rate, pitch: request.pitch, volume: request.volume,
                                                 volumeBoost: request.volumeBoost,
                                                 pauseLength: request.pauseLength)
-            let text = request.synthesisText(language: language, voiceLocale: voiceLocale)
+            // Only the resolved, bundled Jette voice receives the provisional
+            // local pronunciation candidates. Do not apply a Jette-specific
+            // prompt to other voices or user-imported voice embeddings.
+            let isBundledJette = externalVoice == nil && VoiceResources.resolve("Jette", available: [selectedVoice]) != nil
+            let text = request.synthesisText(language: language, voiceLocale: voiceLocale, allowsJetteCandidates: isBundledJette)
             let stats = try await engine.speak(text) { samples in
                 onAudio(processor.process(samples))
             }

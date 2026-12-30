@@ -99,6 +99,7 @@ public final class PhononSpeechAudioUnit: AVSpeechSynthesisProviderAudioUnit {
                 .withPauseLength(.stored(in: VoiceCatalog.group))
                 .withSystemPitchPreference(defaults)
                 .withVolumeBoostPreference(defaults)
+                .withGermanLabelBoundary(language: voice.language, allowsJetteCandidates: voice.importedStem == nil && voice.selection == "Jette")
             let logger = self.logger
             // Waiting for the cancelled predecessor keeps voice/language setters and
             // synthesis in one transaction; no stale task can change the new voice.
